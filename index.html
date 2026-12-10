@@ -1,0 +1,1243 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Control de Cheques BCRA — Pre-Recibo Presea ERP</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        dark: '#080c14',
+                        surface: '#0f172a',
+                        card: 'rgba(17, 24, 39, 0.85)',
+                        borderSubtle: 'rgba(255, 255, 255, 0.08)'
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="stylesheet" href="/styles.css?v=4">
+</head>
+<body class="bg-[#080c14] text-slate-100 min-h-screen flex flex-col antialiased selection:bg-sky-500 selection:text-white">
+
+    <!-- =============================================================== -->
+    <!-- PANTALLA DE LOGIN (BLOQUEANTE HASTA INICIAR SESIÓN)             -->
+    <!-- =============================================================== -->
+    <div id="login-screen" class="fixed inset-0 z-50 bg-[#080c14] flex items-center justify-center p-4" style="background-image: radial-gradient(at 20% 20%, rgba(56,189,248,0.14) 0px, transparent 50%), radial-gradient(at 80% 80%, rgba(16,185,129,0.10) 0px, transparent 50%);">
+        <div class="w-full max-w-md glass-panel rounded-3xl p-8 border border-white/10 shadow-2xl space-y-6">
+            <div class="text-center space-y-2">
+                <div class="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-tr from-sky-600 via-blue-500 to-emerald-500 flex items-center justify-center shadow-lg shadow-sky-500/25 text-white">
+                    <i data-lucide="shield-check" class="w-8 h-8"></i>
+                </div>
+                <h1 class="text-xl font-extrabold text-white tracking-tight">Control de Cheques BCRA</h1>
+                <p class="text-xs text-slate-400">Palaversich y Cía. S.A.C. • Acceso Restringido Tesorería & Presea</p>
+            </div>
+
+            <form id="form-login" onsubmit="ejecutarLogin(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">Usuario</label>
+                    <div class="relative">
+                        <input type="text" id="login-username" required autocomplete="username" placeholder="Ej: admin o tesoreria"
+                            class="w-full bg-slate-950/90 border border-slate-700 focus:border-sky-500 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">Contraseña</label>
+                    <div class="relative">
+                        <input type="password" id="login-password" required autocomplete="current-password" placeholder="Ingresá tu contraseña"
+                            class="w-full bg-slate-950/90 border border-slate-700 focus:border-sky-500 rounded-xl px-4 py-3 pr-11 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500">
+                        <button type="button" onclick="toggleVerPasswordLogin()" class="absolute right-3 top-3 text-slate-400 hover:text-white" title="Mostrar / ocultar contraseña">
+                            <i data-lucide="eye" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="login-error" class="hidden p-3 rounded-xl bg-rose-950/60 border border-rose-500/40 text-rose-300 text-xs font-medium"></div>
+
+                <button type="submit" id="btn-login-submit"
+                    class="w-full bg-gradient-to-r from-sky-500 via-blue-600 to-emerald-600 hover:from-sky-400 hover:to-emerald-500 text-white font-bold py-3.5 px-4 rounded-xl shadow-lg shadow-sky-500/25 flex items-center justify-center gap-2 transition">
+                    <i data-lucide="log-in" class="w-4 h-4"></i>
+                    <span>Ingresar al Sistema</span>
+                </button>
+            </form>
+
+            <div class="text-center text-[11px] text-slate-500 pt-2 border-t border-white/5">
+                Sesión protegida • Auditoría trazable por usuario
+            </div>
+        </div>
+    </div>
+
+    <!-- CONTENEDOR PRINCIPAL DE LA APP (OCULTO HASTA INICIAR SESIÓN) -->
+    <div id="app-shell" class="hidden flex-1 flex flex-col">
+
+    <!-- TOP HEADER -->
+    <header class="sticky top-0 z-40 bg-[#080c14]/90 backdrop-blur-xl border-b border-white/10 px-6 py-4 flex flex-wrap justify-between items-center gap-4">
+        <div class="flex items-center gap-4">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-sky-600 via-blue-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20 text-white font-bold text-lg">
+                <i data-lucide="shield-check" class="w-6 h-6"></i>
+            </div>
+            <div>
+                <div class="flex items-center gap-2">
+                    <h1 class="text-lg font-bold tracking-tight text-white flex items-center gap-2">
+                        Control de Cheques BCRA
+                        <span class="text-xs px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-400 border border-sky-500/30 font-medium">Pre-Recibo Presea</span>
+                    </h1>
+                </div>
+                <p class="text-xs text-slate-400">Palaversich y Cía. • Auditoría en tiempo real con Banco Central antes de imputar cobros</p>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+            <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-medium">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 pulse-emerald"></span>
+                <span>API BCRA en Vivo</span>
+            </div>
+            <a id="btn-exportar-excel-header" href="/api/exportar-csv" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-slate-300 hover:text-white transition">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                Exportar Excel
+            </a>
+            <!-- BARRA DE USUARIO LOGUEADO -->
+            <div class="flex items-center gap-1.5 pl-2 border-l border-white/10">
+                <div class="px-2.5 py-1 rounded-lg bg-slate-900 border border-white/10 text-xs flex items-center gap-1.5">
+                    <i data-lucide="user" class="w-3.5 h-3.5 text-sky-400"></i>
+                    <span id="header-user-name" class="font-semibold text-white">Usuario</span>
+                    <span id="header-user-rol" class="text-[9px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold uppercase">ROL</span>
+                </div>
+                <button id="btn-abrir-usuarios" onclick="abrirModalUsuarios()" class="hidden px-2.5 py-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/30 text-indigo-300 text-xs font-semibold flex items-center gap-1 transition" title="Gestionar usuarios">
+                    <i data-lucide="users" class="w-3.5 h-3.5"></i>
+                    <span>Usuarios</span>
+                </button>
+                <button onclick="abrirModalPassword()" class="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white transition" title="Cambiar mi contraseña">
+                    <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
+                </button>
+                <button onclick="cerrarSesionApp()" class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-semibold flex items-center gap-1 transition" title="Cerrar sesión">
+                    <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+                    <span>Salir</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- METRICS STRIP -->
+    <section class="max-w-7xl w-full mx-auto px-6 pt-6">
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+            <div class="glass-card rounded-xl p-4 border border-white/5">
+                <div class="text-xs font-medium text-slate-400 uppercase tracking-wider">Total Auditados</div>
+                <div class="text-2xl font-bold text-white mt-1 font-mono-numbers" id="stat-total">0</div>
+                <div class="text-xs text-slate-400 mt-0.5" id="stat-monto-total">$0</div>
+            </div>
+            <div class="glass-card rounded-xl p-4 border border-emerald-500/20 bg-emerald-950/10">
+                <div class="text-xs font-medium text-emerald-400 uppercase tracking-wider flex items-center justify-between">
+                    <span>Aprobados Presea</span>
+                    <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400"></i>
+                </div>
+                <div class="text-2xl font-bold text-emerald-400 mt-1 font-mono-numbers" id="stat-aprobados">0</div>
+                <div class="text-xs text-emerald-300 mt-0.5" id="stat-monto-aprobados">$0</div>
+            </div>
+            <div class="glass-card rounded-xl p-4 border border-amber-500/20 bg-amber-950/10">
+                <div class="text-xs font-medium text-amber-400 uppercase tracking-wider flex items-center justify-between">
+                    <span>Observados</span>
+                    <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-400"></i>
+                </div>
+                <div class="text-2xl font-bold text-amber-400 mt-1 font-mono-numbers" id="stat-observados">0</div>
+                <div class="text-xs text-amber-300 mt-0.5" id="stat-monto-observados">$0</div>
+            </div>
+            <div class="glass-card rounded-xl p-4 border border-rose-500/20 bg-rose-950/10">
+                <div class="text-xs font-medium text-rose-400 uppercase tracking-wider flex items-center justify-between">
+                    <span>Rechazados</span>
+                    <i data-lucide="ban" class="w-4 h-4 text-rose-400"></i>
+                </div>
+                <div class="text-2xl font-bold text-rose-400 mt-1 font-mono-numbers" id="stat-rechazados">0</div>
+                <div class="text-xs text-rose-300 mt-0.5" id="stat-monto-rechazados">$0</div>
+            </div>
+            <div class="glass-card rounded-xl p-4 border border-sky-500/20 bg-sky-950/10 col-span-2 md:col-span-1">
+                <div class="text-xs font-medium text-sky-400 uppercase tracking-wider flex items-center justify-between">
+                    <span>En Recibo Presea</span>
+                    <i data-lucide="receipt" class="w-4 h-4 text-sky-400"></i>
+                </div>
+                <div class="text-2xl font-bold text-sky-400 mt-1 font-mono-numbers" id="stat-recibos">0</div>
+                <div class="text-xs text-sky-300 mt-0.5"><span id="stat-pendientes">0</span> pendientes</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- NAVIGATION TABS (5 PESTAÑAS PRINCIPALES SIN DUPLICADOS) -->
+    <nav class="max-w-7xl w-full mx-auto px-6 pt-6">
+        <div class="flex border-b border-white/10 gap-1.5 overflow-x-auto pb-px">
+            <button onclick="cambiarTab('banco')" id="tab-btn-banco" class="tab-btn active flex items-center gap-2 px-4 py-2.5 text-xs md:text-sm font-semibold rounded-t-lg border-b-2 border-sky-500 text-sky-400 bg-sky-500/10 transition whitespace-nowrap">
+                <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
+                Control de Cheques
+            </button>
+            <button onclick="cambiarTab('investigacion')" id="tab-btn-investigacion" class="tab-btn flex items-center gap-2 px-4 py-2.5 text-xs md:text-sm font-medium rounded-t-lg border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition whitespace-nowrap">
+                <i data-lucide="alert-octagon" class="w-4 h-4 text-rose-400"></i>
+                En Investigación (No Aprobados)
+                <span id="badge-en-investigacion" class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] bg-rose-600 text-white font-bold">0</span>
+            </button>
+            <button onclick="cambiarTab('cuit')" id="tab-btn-cuit" class="tab-btn flex items-center gap-2 px-4 py-2.5 text-xs md:text-sm font-medium rounded-t-lg border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition whitespace-nowrap">
+                <i data-lucide="search" class="w-4 h-4 text-sky-400"></i>
+                Consultar CUIT (BCRA)
+            </button>
+            <button onclick="cambiarTab('bandeja')" id="tab-btn-bandeja" class="tab-btn flex items-center gap-2 px-4 py-2.5 text-xs md:text-sm font-medium rounded-t-lg border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition whitespace-nowrap">
+                <i data-lucide="inbox" class="w-4 h-4"></i>
+                Bandeja Presea
+                <span id="badge-pendientes-bandeja" class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] bg-sky-500 text-white font-bold">0</span>
+            </button>
+            <button onclick="cambiarTab('api-bancos')" id="tab-btn-api-bancos" class="tab-btn flex items-center gap-2 px-4 py-2.5 text-xs md:text-sm font-medium rounded-t-lg border-b-2 border-transparent text-slate-500 hover:text-slate-300 transition whitespace-nowrap">
+                <i data-lucide="plug-zap" class="w-4 h-4"></i>
+                API Bancos
+                <span class="px-1.5 py-0.5 rounded text-[9px] bg-slate-800 text-slate-400 border border-white/10">Standby</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- MAIN CONTENT CONTAINER -->
+    <main class="max-w-7xl w-full mx-auto px-6 py-5 flex-1">
+
+        <!-- SUB-MODOS DE CARGA DENTRO DE "CONTROL DE CHEQUES" -->
+        <div id="control-subnav" class="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div class="inline-flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-slate-900/90 border border-white/10">
+                <button type="button" id="subbtn-banco" onclick="cambiarTab('banco')" class="sub-control-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow flex items-center gap-1.5 transition">
+                    <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+                    Archivo del Banco (CSV / Excel)
+                </button>
+                <button type="button" id="subbtn-express" onclick="cambiarTab('express')" class="sub-control-btn px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white flex items-center gap-1.5 transition">
+                    <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+                    Cargar 1 Cheque Manual
+                </button>
+                <button type="button" id="subbtn-escaner" onclick="cambiarTab('escaner')" class="sub-control-btn px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white flex items-center gap-1.5 transition">
+                    <i data-lucide="scan-line" class="w-3.5 h-3.5"></i>
+                    PDF / Foto / CMC7
+                </button>
+            </div>
+            <span class="text-[11px] text-slate-400">Podés arrastrar un CSV/Excel del banco en cualquier parte de la pantalla</span>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- SUB-MODO MANUAL (1 CHEQUE)                                      -->
+        <!-- =============================================================== -->
+        <div id="tab-express" class="tab-content hidden">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- FORMULARIO DE CARGA -->
+                <div class="lg:col-span-5 glass-panel rounded-2xl p-6 border border-white/10 shadow-xl">
+                    <div class="flex items-center justify-between mb-4 pb-3 border-b border-white/10">
+                        <div>
+                            <h2 class="text-base font-bold text-white flex items-center gap-2">
+                                <i data-lucide="file-check-2" class="w-5 h-5 text-sky-400"></i>
+                                Datos del Cheque a Controlar
+                            </h2>
+                            <p class="text-xs text-slate-400">Verificación antifraude previa a confeccionar el recibo</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="cargarEjemploDemo()" class="text-xs text-rose-400 hover:text-rose-300 font-semibold underline">
+                                ⚠️ Cargar Caso con Alertas
+                            </button>
+                            <span class="text-slate-600">|</span>
+                            <button type="button" onclick="cargarEjemploAprobado()" class="text-xs text-emerald-400 hover:text-emerald-300 font-semibold underline">
+                                ✅ Cargar Caso Aprobado
+                            </button>
+                        </div>
+                    </div>
+
+                    <form id="form-auditoria" onsubmit="ejecutarAuditoriaExpress(event)" class="space-y-4">
+                        <!-- CUIT LIBRADOR -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">
+                                CUIT Librador / Firmante <span class="text-rose-400">*</span>
+                            </label>
+                            <div class="relative">
+                                <input type="text" id="input-cuit" required placeholder="Ej: 30500959629 (11 dígitos)" maxlength="13"
+                                    oninput="onCuitInput(this.value)"
+                                    class="w-full bg-slate-900/90 border border-slate-700 focus:border-sky-500 rounded-xl px-3.5 py-2.5 text-sm font-mono-numbers text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500">
+                                <span id="cuit-validation-status" class="absolute right-3 top-2.5 text-xs font-medium"></span>
+                            </div>
+                            <div id="cuit-hint" class="text-[11px] text-slate-400 mt-1 flex items-center justify-between">
+                                <span>Algoritmo Módulo 11 de AFIP</span>
+                                <span id="cuit-empresa-detectada" class="text-sky-400 font-medium"></span>
+                            </div>
+                        </div>
+
+                        <!-- BANCO EMISOR -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">
+                                Entidad Bancaria Emisora <span class="text-rose-400">*</span>
+                            </label>
+                            <select id="select-banco" required
+                                class="w-full bg-slate-900/90 border border-slate-700 focus:border-sky-500 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-sky-500">
+                                <option value="" disabled selected>Seleccioná el banco emisor...</option>
+                            </select>
+                        </div>
+
+                        <!-- NÚMERO DE CHEQUE Y MONTO -->
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">
+                                    N° de Cheque <span class="text-rose-400">*</span>
+                                </label>
+                                <input type="text" id="input-numero-cheque" required placeholder="Ej: 8492018"
+                                    class="w-full bg-slate-900/90 border border-slate-700 focus:border-sky-500 rounded-xl px-3.5 py-2.5 text-sm font-mono-numbers text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">
+                                    Importe ($) <span class="text-rose-400">*</span>
+                                </label>
+                                <input type="number" step="0.01" id="input-monto" required placeholder="Ej: 450000.00"
+                                    class="w-full bg-slate-900/90 border border-slate-700 focus:border-sky-500 rounded-xl px-3.5 py-2.5 text-sm font-mono-numbers text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500">
+                            </div>
+                        </div>
+
+                        <!-- FECHA VTO Y CLIENTE PRESEA -->
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">
+                                    Fecha Pago / Vto
+                                </label>
+                                <input type="date" id="input-fecha-vto"
+                                    class="w-full bg-slate-900/90 border border-slate-700 focus:border-sky-500 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:ring-1 focus:ring-sky-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">
+                                    Cliente Presea
+                                </label>
+                                <input type="text" id="input-cliente-presea" placeholder="Razón Social o Cód."
+                                    list="datalist-clientes"
+                                    class="w-full bg-slate-900/90 border border-slate-700 focus:border-sky-500 rounded-xl px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500">
+                                <datalist id="datalist-clientes"></datalist>
+                            </div>
+                        </div>
+
+                        <!-- OBSERVACIONES -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">
+                                Observaciones / N° Comprobante a Imputar
+                            </label>
+                            <input type="text" id="input-observaciones" placeholder="Ej: Pago Factura A-0004-00089128"
+                                class="w-full bg-slate-900/90 border border-slate-700 focus:border-sky-500 rounded-xl px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500">
+                        </div>
+
+                        <!-- BOTÓN DE ACCIÓN -->
+                        <div class="pt-2">
+                            <button type="submit" id="btn-submit-express"
+                                class="w-full bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-bold py-3.5 px-4 rounded-xl shadow-lg shadow-sky-500/25 flex items-center justify-center gap-2 transition duration-200">
+                                <i data-lucide="shield-search" class="w-5 h-5"></i>
+                                <span>AUDITAR CON EL BANCO CENTRAL</span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- PANEL DE RESULTADOS EN TIEMPO REAL -->
+                <div class="lg:col-span-7 space-y-4">
+                    <!-- PLACEHOLDER INICIAL -->
+                    <div id="resultado-placeholder" class="glass-panel rounded-2xl p-12 border border-white/10 text-center flex flex-col items-center justify-center min-h-[460px]">
+                        <div class="w-16 h-16 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-slate-500 mb-4">
+                            <i data-lucide="shield" class="w-8 h-8"></i>
+                        </div>
+                        <h3 class="text-lg font-bold text-slate-300">Esperando Cheque para Auditar</h3>
+                        <p class="text-sm text-slate-400 max-w-md mt-1">
+                            Ingresá los datos del cheque o ECHEQ a la izquierda y el sistema consultará en vivo:
+                        </p>
+                        <div class="grid grid-cols-3 gap-3 w-full max-w-lg mt-6 text-left">
+                            <div class="p-3 rounded-xl bg-white/5 border border-white/5">
+                                <div class="text-xs font-bold text-sky-400">1. Denuncias</div>
+                                <div class="text-[11px] text-slate-400 mt-1">Robo, extravío u orden de no pagar en el BCRA.</div>
+                            </div>
+                            <div class="p-3 rounded-xl bg-white/5 border border-white/5">
+                                <div class="text-xs font-bold text-amber-400">2. Deudores</div>
+                                <div class="text-[11px] text-slate-400 mt-1">Situación 1 a 6 en todo el sistema bancario.</div>
+                            </div>
+                            <div class="p-3 rounded-xl bg-white/5 border border-white/5">
+                                <div class="text-xs font-bold text-rose-400">3. Rechazos</div>
+                                <div class="text-[11px] text-slate-400 mt-1">Cheques rebotados sin fondos e impagos.</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- LOADER -->
+                    <div id="resultado-loader" class="hidden glass-panel rounded-2xl p-12 border border-sky-500/30 text-center flex flex-col items-center justify-center min-h-[460px]">
+                        <div class="w-16 h-16 rounded-full border-4 border-sky-500/20 border-t-sky-500 animate-spin mb-4"></div>
+                        <h3 class="text-lg font-bold text-white">Consultando Banco Central de la República Argentina...</h3>
+                        <p class="text-sm text-slate-400 mt-1">Verificando en paralelo Denuncias, Central de Deudores y Rechazos</p>
+                    </div>
+
+                    <!-- CARD DE RESULTADO DICTAMEN -->
+                    <div id="resultado-card" class="hidden space-y-4">
+                        <!-- CAJA DE DIAGNÓSTICO DIRECTO EJECUTIVO (SOLICITADO EXPRESAMENTE) -->
+                        <div id="diagnostico-directo-box" class="rounded-2xl p-5 border-2 shadow-2xl transition-all">
+                            <div class="flex items-center justify-between gap-2 mb-2">
+                                <span id="diagnostico-directo-badge" class="text-xs font-extrabold uppercase tracking-wider px-3 py-1 rounded-full border">
+                                    🚨 DIAGNÓSTICO DIRECTO PARA TESORERÍA
+                                </span>
+                                <div class="text-right">
+                                    <span class="text-xs font-mono-numbers text-slate-400" id="auditoria-uuid"></span>
+                                </div>
+                            </div>
+                            <div id="diagnostico-directo-texto" class="text-base md:text-lg font-bold text-white leading-relaxed">
+                                <!-- Texto dinámico: Este cheque de Juan Pérez tiene X embargos, Y cheques rechazados... -->
+                            </div>
+                        </div>
+
+                        <!-- 4 TARJETAS KPI DE ALERTA RÁPIDA -->
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                            <div id="kpi-box-embargos" class="glass-panel rounded-xl p-3.5 border border-white/10 text-center">
+                                <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">⚖️ Embargos / Juicios</div>
+                                <div id="kpi-embargos-val" class="text-2xl font-black mt-1 font-mono-numbers">0</div>
+                                <div id="kpi-embargos-sub" class="text-[10px] text-slate-400 mt-0.5">En entidades bancarias</div>
+                            </div>
+                            <div id="kpi-box-rechazos" class="glass-panel rounded-xl p-3.5 border border-white/10 text-center">
+                                <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">🚫 Rechazos Totales</div>
+                                <div id="kpi-rechazos-val" class="text-2xl font-black mt-1 font-mono-numbers">0</div>
+                                <div id="kpi-rechazos-sub" class="text-[10px] text-slate-400 mt-0.5">$0 en historial</div>
+                            </div>
+                            <div id="kpi-box-impagos" class="glass-panel rounded-xl p-3.5 border border-white/10 text-center">
+                                <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">💸 Impagos Sin Fondos</div>
+                                <div id="kpi-impagos-val" class="text-2xl font-black mt-1 font-mono-numbers">0</div>
+                                <div id="kpi-impagos-sub" class="text-[10px] text-slate-400 mt-0.5">$0 sin levantar</div>
+                            </div>
+                            <div id="kpi-box-situacion" class="glass-panel rounded-xl p-3.5 border border-white/10 text-center">
+                                <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">🏛️ Calificación BCRA</div>
+                                <div id="kpi-situacion-val" class="text-2xl font-black mt-1 font-mono-numbers">Sit. 1</div>
+                                <div id="kpi-situacion-sub" class="text-[10px] text-slate-400 mt-0.5">Normal al día</div>
+                            </div>
+                        </div>
+
+                        <!-- BANNER PRINCIPAL DE VEREDICTO PRESEA -->
+                        <div id="veredicto-banner" class="rounded-2xl p-5 border shadow-xl transition-all">
+                            <div class="flex flex-wrap items-center justify-between gap-4">
+                                <div class="flex items-center gap-4">
+                                    <div id="veredicto-icon-box" class="w-12 h-12 rounded-xl flex items-center justify-center shadow-lg">
+                                        <i id="veredicto-icon" class="w-7 h-7"></i>
+                                    </div>
+                                    <div>
+                                        <div class="flex items-center gap-2">
+                                            <span id="veredicto-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider border"></span>
+                                            <span id="veredicto-riesgo" class="text-xs font-mono-numbers text-slate-300"></span>
+                                        </div>
+                                        <h2 id="veredicto-titulo" class="text-xl font-black text-white mt-0.5 tracking-tight"></h2>
+                                    </div>
+                                </div>
+                                <div class="text-right">
+                                    <div class="text-xs text-slate-400" id="auditoria-timestamp"></div>
+                                </div>
+                            </div>
+
+                            <p id="veredicto-recomendacion" class="mt-3 text-xs md:text-sm font-medium leading-relaxed rounded-xl p-3 bg-black/30 border border-white/10 text-slate-200">
+                            </p>
+                        </div>
+
+                        <!-- TRIO DE INDICADORES CLAVE DEL BCRA -->
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                            <!-- INDICADOR 1: CHEQUE DENUNCIADO -->
+                            <div id="card-denuncia" class="glass-panel rounded-xl p-4 border border-white/10">
+                                <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+                                    <span>Denuncia BCRA</span>
+                                    <i data-lucide="shield-alert" class="w-4 h-4 text-slate-400"></i>
+                                </div>
+                                <div id="denuncia-status" class="text-base font-bold mt-2"></div>
+                                <div id="denuncia-detalle" class="text-xs text-slate-400 mt-1 leading-tight"></div>
+                            </div>
+
+                            <!-- INDICADOR 2: CENTRAL DE DEUDORES -->
+                            <div id="card-deudores" class="glass-panel rounded-xl p-4 border border-white/10">
+                                <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+                                    <span>Central Deudores</span>
+                                    <i data-lucide="user-check" class="w-4 h-4 text-slate-400"></i>
+                                </div>
+                                <div id="deudores-status" class="text-base font-bold mt-2"></div>
+                                <div id="deudores-detalle" class="text-xs text-slate-400 mt-1 leading-tight"></div>
+                            </div>
+
+                            <!-- INDICADOR 3: CHEQUES RECHAZADOS -->
+                            <div id="card-rechazados" class="glass-panel rounded-xl p-4 border border-white/10">
+                                <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+                                    <span>Cheques Rechazados</span>
+                                    <i data-lucide="alert-octagon" class="w-4 h-4 text-slate-400"></i>
+                                </div>
+                                <div id="rechazados-status" class="text-base font-bold mt-2"></div>
+                                <div id="rechazados-detalle" class="text-xs text-slate-400 mt-1 leading-tight"></div>
+                            </div>
+                        </div>
+
+                        <!-- LISTA DE MOTIVOS Y HALLAZGOS -->
+                        <div class="glass-panel rounded-xl p-4 border border-white/10">
+                            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Detalle de Hallazgos en el BCRA</h4>
+                            <ul id="lista-hallazgos" class="space-y-1.5 text-xs text-slate-300"></ul>
+                        </div>
+
+                        <!-- BOTONES DE ACCIÓN POST-AUDITORÍA -->
+                        <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+                            <div class="flex items-center gap-2">
+                                <button onclick="abrirCertificado()" class="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold border border-white/10 shadow transition">
+                                    <i data-lucide="printer" class="w-4 h-4 text-sky-400"></i>
+                                    Certificado para Recibo Presea
+                                </button>
+                                <button onclick="abrirModalReciboDesdeExpress()" class="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold shadow transition">
+                                    <i data-lucide="receipt" class="w-4 h-4"></i>
+                                    Marcar Recibo Presea Emitido
+                                </button>
+                            </div>
+                            <span class="text-xs text-slate-400 italic">Guardado automáticamente en Bandeja Presea</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- TAB 2: AUDITORÍA MASIVA (CARTERA / LOTE)                         -->
+        <!-- =============================================================== -->
+        <div id="tab-masivo" class="tab-content hidden space-y-6">
+            <div class="glass-panel rounded-2xl p-6 border border-white/10">
+                <div class="flex flex-wrap items-center justify-between gap-4 mb-4 pb-3 border-b border-white/10">
+                    <div>
+                        <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                            <i data-lucide="layers" class="w-5 h-5 text-sky-400"></i>
+                            Auditoría Masiva de Cartera de Cheques
+                        </h2>
+                        <p class="text-xs text-slate-400">Auditá hasta 50 cheques simultáneamente contra el BCRA antes de confeccionar el recibo global</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="cargarEjemploLote()" class="text-xs text-sky-400 hover:text-sky-300 font-medium underline">
+                            Cargar 5 Cheques de Ejemplo
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <!-- ENTRADA DE TEXTO / COPIAR Y PEGAR -->
+                    <div class="lg:col-span-5 space-y-3">
+                        <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider">
+                            Pegar Lista de Cheques (Formato CSV o Separado por Tab / Punto y Coma)
+                        </label>
+                        <p class="text-[11px] text-slate-400">
+                            Columnas esperadas: <code>CUIT ; CódigoBanco ; NroCheque ; Importe ; Vencimiento ; Cliente</code>
+                        </p>
+                        <textarea id="textarea-lote" rows="10" placeholder="30714485829;191;41276272;5535000;2027-01-30;MUTUAL DE EMP REGIONALES&#10;30714445568;7;1928374;980000;2026-12-20;2 HORACIOS S.R.L.&#10;30715755293;11;6638291;1510000;2027-01-05;4 RUMBOS SRL"
+                            class="w-full bg-slate-900/90 border border-slate-700 focus:border-sky-500 rounded-xl p-3.5 text-xs font-mono-numbers text-white placeholder-slate-600 focus:outline-none focus:ring-1 focus:ring-sky-500"></textarea>
+
+                        <div class="flex items-center gap-3">
+                            <button type="button" onclick="procesarLoteMasivo()" id="btn-procesar-lote"
+                                class="flex-1 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold py-3 px-4 rounded-xl shadow-lg shadow-sky-500/25 flex items-center justify-center gap-2 text-sm transition">
+                                <i data-lucide="play" class="w-4 h-4"></i>
+                                <span>AUDITAR LOTE CON BCRA</span>
+                            </button>
+                            <button type="button" onclick="limpiarLote()" class="px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 transition">
+                                Limpiar
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- RESUMEN DEL LOTE -->
+                    <div class="lg:col-span-7 space-y-4">
+                        <div id="lote-stats-card" class="hidden glass-card rounded-xl p-4 border border-white/10">
+                            <h4 class="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3">Balance Financiero del Lote</h4>
+                            <div class="grid grid-cols-3 gap-3 text-center">
+                                <div class="p-3 rounded-lg bg-white/5">
+                                    <div class="text-[11px] text-slate-400 uppercase">Total Cartera</div>
+                                    <div class="text-base font-bold text-white font-mono-numbers" id="lote-monto-total">$0</div>
+                                    <div class="text-[10px] text-slate-400" id="lote-cant-total">0 cheques</div>
+                                </div>
+                                <div class="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
+                                    <div class="text-[11px] text-emerald-400 uppercase">Aprobados Presea</div>
+                                    <div class="text-base font-bold text-emerald-400 font-mono-numbers" id="lote-monto-aprobado">$0</div>
+                                    <div class="text-[10px] text-emerald-300" id="lote-cant-aprobados">0 cheques</div>
+                                </div>
+                                <div class="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20">
+                                    <div class="text-[11px] text-rose-400 uppercase">En Riesgo / Rechazo</div>
+                                    <div class="text-base font-bold text-rose-400 font-mono-numbers" id="lote-monto-riesgo">$0</div>
+                                    <div class="text-[10px] text-rose-300" id="lote-cant-riesgo">0 cheques</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- TABLA DE RESULTADOS DEL LOTE -->
+                        <div class="overflow-x-auto rounded-xl border border-white/10">
+                            <table class="w-full text-left text-xs">
+                                <thead class="bg-slate-900/90 text-slate-400 uppercase border-b border-white/10">
+                                    <tr>
+                                        <th class="p-3 font-semibold">Cheque & Banco</th>
+                                        <th class="p-3 font-semibold">Librador</th>
+                                        <th class="p-3 font-semibold">Monto</th>
+                                        <th class="p-3 font-semibold">Juicios / Embargos</th>
+                                        <th class="p-3 font-semibold">Rechazos BCRA</th>
+                                        <th class="p-3 font-semibold">Sit.</th>
+                                        <th class="p-3 font-semibold">Diagnóstico & Dictamen</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbody-lote" class="divide-y divide-white/5">
+                                    <tr>
+                                        <td colspan="7" class="p-8 text-center text-slate-500">
+                                            Ingresá los cheques a la izquierda y hacé clic en "Auditar Lote con BCRA".
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- TAB 3: BANDEJA PRE-RECIBO PRESEA                                -->
+        <!-- =============================================================== -->
+        <div id="tab-bandeja" class="tab-content hidden space-y-4">
+            <div class="glass-panel rounded-2xl p-6 border border-white/10">
+                <div class="flex flex-wrap items-center justify-between gap-4 mb-4 pb-3 border-b border-white/10">
+                    <div>
+                        <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                            <i data-lucide="inbox" class="w-5 h-5 text-sky-400"></i>
+                            Bandeja de Cheques Auditados (Pre-Presea)
+                        </h2>
+                        <p class="text-xs text-slate-400">Registro histórico de cheques controlados, control de riesgo y vinculación con recibos emitidos</p>
+                    </div>
+
+                    <!-- FILTROS Y BÚSQUEDA -->
+                    <div class="flex flex-wrap items-center gap-2">
+                        <input type="text" id="filtro-busqueda" placeholder="Buscar por CUIT, N° cheque, cliente..."
+                            oninput="filtrarBandeja()"
+                            class="bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 w-64">
+                        <select id="filtro-estado" onchange="filtrarBandeja()"
+                            class="bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-sky-500">
+                            <option value="TODOS">Todos los Resultados</option>
+                            <option value="APROBADO">🟢 Aprobados</option>
+                            <option value="OBSERVADO">🟡 Observados</option>
+                            <option value="RECHAZADO">🔴 Rechazados</option>
+                            <option value="PENDIENTE">⏳ Pendientes de Recibo</option>
+                            <option value="RECIBO_GENERADO">🧾 Con Recibo Presea</option>
+                        </select>
+                        <button onclick="recargarBandeja()" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition" title="Refrescar">
+                            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- TABLA BANDEJA -->
+                <div class="overflow-x-auto rounded-xl border border-white/10">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-900/90 text-slate-400 uppercase border-b border-white/10">
+                            <tr>
+                                <th class="p-3 font-semibold">ID / Fecha</th>
+                                <th class="p-3 font-semibold">Librador / CUIT</th>
+                                <th class="p-3 font-semibold">Banco & N° Cheque</th>
+                                <th class="p-3 font-semibold">Importe</th>
+                                <th class="p-3 font-semibold">Cliente Presea</th>
+                                <th class="p-3 font-semibold">Dictamen BCRA</th>
+                                <th class="p-3 font-semibold">Estado Presea</th>
+                                <th class="p-3 font-semibold text-right">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-bandeja" class="divide-y divide-white/5">
+                            <!-- Filas generadas por JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- TAB 4: RADIOGRAFÍA CUIT / CONSULTA COMPLETA BANCO CENTRAL       -->
+        <!-- =============================================================== -->
+        <div id="tab-cuit" class="tab-content hidden space-y-6">
+            <div class="glass-panel rounded-2xl p-6 border border-white/10">
+                <div class="mb-4 pb-3 border-b border-white/10">
+                    <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                        <i data-lucide="search" class="w-5 h-5 text-sky-400"></i>
+                        Consulta Completa por CUIT — Banco Central (BCRA)
+                    </h2>
+                    <p class="text-xs text-slate-400">Ingresá cualquier CUIT o CUIL (con o sin guiones) para obtener en vivo deudas actuales, embargos/juicios, evolución de los últimos 24 meses y todos los cheques rechazados.</p>
+                </div>
+
+                <div class="max-w-2xl flex flex-wrap items-center gap-2 mb-6">
+                    <input type="text" id="input-cuit-directo" placeholder="Ingresá CUIT o CUIL (ej: 30-71448582-9 o 30500959629)"
+                        onkeydown="if(event.key==='Enter'){ event.preventDefault(); consultarCuitDirecto(); }"
+                        class="flex-1 min-w-[260px] bg-slate-900/90 border border-slate-700 focus:border-sky-500 rounded-xl px-4 py-2.5 text-sm font-mono-numbers text-white focus:outline-none">
+                    <button onclick="consultarCuitDirecto()" class="bg-sky-600 hover:bg-sky-500 text-white font-bold px-5 py-2.5 rounded-xl text-sm flex items-center gap-2 shadow">
+                        <i data-lucide="search" class="w-4 h-4"></i>
+                        <span>Consultar Banco Central</span>
+                    </button>
+                </div>
+
+                <div id="cuit-directo-resultado" class="hidden space-y-4">
+                    <!-- DETALLE CUIT GENERADO POR JS -->
+                </div>
+            </div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- TAB INVESTIGACIÓN: CHEQUES NO APROBADOS PARA REVISAR            -->
+        <!-- =============================================================== -->
+        <div id="tab-investigacion" class="tab-content hidden space-y-6">
+            <div class="glass-panel rounded-2xl p-6 border border-rose-500/20">
+                <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-white/10 mb-5">
+                    <div>
+                        <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                            <i data-lucide="alert-octagon" class="w-5 h-5 text-rose-400"></i>
+                            Cheques No Aprobados — En Investigación
+                        </h2>
+                        <p class="text-xs text-slate-400 mt-0.5">
+                            Todos los cheques frenados por alertas del BCRA quedan guardados acá para investigarlos, consultar su CUIT en profundidad, anotar seguimientos y decidir si liberarlos al CSV de Aprobados o rechazarlos definitivamente.
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <select id="filtro-investigacion" onchange="cargarInvestigacion()"
+                            class="bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-rose-500">
+                            <option value="EN_INVESTIGACION">⏳ Pendientes de Investigar</option>
+                            <option value="APROBADO_MANUAL">✅ Aprobados Manualmente</option>
+                            <option value="RECHAZADO_DEFINITIVO">🔴 Rechazados / Devueltos</option>
+                            <option value="TODOS">📋 Todos</option>
+                        </select>
+                        <button onclick="cargarInvestigacion()" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition" title="Refrescar">
+                            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="lista-investigacion" class="space-y-4">
+                    <!-- Tarjetas de cheques en investigación -->
+                </div>
+            </div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- TAB PRINCIPAL: CONTROL DE CHEQUES DESDE CUENTA BANCARIA         -->
+        <!-- =============================================================== -->
+        <div id="tab-banco" class="tab-content block space-y-6">
+            <div class="glass-panel rounded-2xl p-6 border border-emerald-500/20">
+                <div class="flex flex-wrap items-center justify-between gap-4 mb-5 pb-4 border-b border-white/10">
+                    <div>
+                        <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                            <i data-lucide="landmark" class="w-5 h-5 text-emerald-400"></i>
+                            Importar ECHEQs desde la Cuenta Bancaria de Palaversich
+                        </h2>
+                        <p class="text-xs text-slate-400 mt-0.5">
+                            Exportá los ECHEQs pendientes de aceptación desde el Home Banking Empresa y subí el Excel o CSV acá para auditarlos contra el BCRA antes de aceptarlos y emitir recibo en Presea.
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <a href="/api/plantilla-banco/SANTANDER" class="text-[11px] px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 transition">📥 Plantilla Santander</a>
+                        <a href="/api/plantilla-banco/NACION" class="text-[11px] px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 transition">📥 Plantilla Nación</a>
+                        <a href="/api/plantilla-banco/GALICIA" class="text-[11px] px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 transition">📥 Plantilla Galicia</a>
+                    </div>
+                </div>
+
+                <!-- SELECTOR DE BANCO DE PALAVERSICH -->
+                <div class="mb-5">
+                    <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+                        1. Banco de origen del archivo (Auto-detectado o elegí uno)
+                    </label>
+                    <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5" id="banco-selector-grid">
+                        <button type="button" onclick="seleccionarBancoOrigen('AUTO', this)" class="banco-pill active-pill px-3 py-2.5 rounded-xl border border-emerald-500/60 bg-emerald-500/15 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+                            ✨ Auto-detectar
+                        </button>
+                        <button type="button" onclick="seleccionarBancoOrigen('Banco Santander Empresas', this)" class="banco-pill px-3 py-2.5 rounded-xl border border-white/10 bg-slate-900/80 hover:border-rose-500/40 text-slate-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                            🔴 Santander Empresas
+                        </button>
+                        <button type="button" onclick="seleccionarBancoOrigen('Banco de la Nación Argentina', this)" class="banco-pill px-3 py-2.5 rounded-xl border border-white/10 bg-slate-900/80 hover:border-sky-500/40 text-slate-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                            🔵 Banco Nación (BNA)
+                        </button>
+                        <button type="button" onclick="seleccionarBancoOrigen('Banco Galicia (Office Banking)', this)" class="banco-pill px-3 py-2.5 rounded-xl border border-white/10 bg-slate-900/80 hover:border-amber-500/40 text-slate-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                            🟠 Galicia Office Banking
+                        </button>
+                        <button type="button" onclick="seleccionarBancoOrigen('Interbanking / Otro', this)" class="banco-pill px-3 py-2.5 rounded-xl border border-white/10 bg-slate-900/80 hover:border-indigo-500/40 text-slate-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                            🏦 Interbanking / Otros
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ZONA DRAG & DROP ARCHIVO BANCARIO -->
+                <div id="dropzone-banco"
+                    class="border-2 border-dashed border-slate-700 hover:border-emerald-500/60 rounded-2xl p-8 text-center cursor-pointer transition bg-slate-900/50">
+                    <input type="file" id="input-archivo-banco" accept=".xlsx,.xls,.csv,.txt,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden" onchange="onSelectArchivoBanco(event)">
+                    <div class="pointer-events-none">
+                        <div class="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 mx-auto mb-3">
+                            <i data-lucide="file-spreadsheet" class="w-6 h-6"></i>
+                        </div>
+                        <h3 class="text-sm font-bold text-white">Arrastrá y soltá acá el CSV o Excel (.xlsx / .xls) del Home Banking</h3>
+                        <p class="text-xs text-slate-400 mt-1">Detecta automáticamente Galicia (ListadoChequesRecibidos), Santander, Nación e Interbanking</p>
+                    </div>
+                    <button type="button" onclick="event.stopPropagation(); document.getElementById('input-archivo-banco').click()"
+                        class="mt-4 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow inline-flex items-center gap-2 transition">
+                        <i data-lucide="folder-open" class="w-4 h-4"></i>
+                        <span>Elegir archivo CSV / Excel desde la PC</span>
+                    </button>
+                </div>
+
+                <!-- PROBAR SIN ARCHIVO (DEMO INSTANTÁNEA) -->
+                <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span class="text-slate-400">¿Querés ver cómo funciona antes de bajar tu archivo real?</span>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="probarDemoBanco('SANTANDER')" class="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 font-semibold transition">
+                            ⚡ Simular Excel Santander
+                        </button>
+                        <button type="button" onclick="probarDemoBanco('NACION')" class="px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 font-semibold transition">
+                            ⚡ Simular Excel Nación
+                        </button>
+                        <button type="button" onclick="probarDemoBanco('GALICIA')" class="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 font-semibold transition">
+                            ⚡ Simular Excel Galicia
+                        </button>
+                    </div>
+                </div>
+
+                <!-- RESULTADO DE LECTURA + BOTÓN AUDITAR -->
+                <div id="banco-preview-section" class="hidden mt-6 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-4 p-4 rounded-xl bg-slate-900/90 border border-white/10">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30" id="banco-detectado-badge">Banco</span>
+                                <span class="text-xs font-mono-numbers text-slate-300" id="banco-archivo-nombre">archivo.xlsx</span>
+                            </div>
+                            <div class="text-sm font-bold text-white mt-1">
+                                <span id="banco-total-cheques">0</span> cheques detectados • Total: <span class="font-mono-numbers text-emerald-400" id="banco-total-monto">$0</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="auditarChequesDeBanco()" id="btn-auditar-banco"
+                                class="px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-sky-600 hover:from-emerald-400 hover:to-sky-500 text-white font-bold text-xs md:text-sm shadow-lg shadow-emerald-500/20 flex items-center gap-2 transition">
+                                <i data-lucide="shield-check" class="w-4 h-4"></i>
+                                <span>AUDITAR TODOS CON EL BCRA</span>
+                            </button>
+                            <button type="button" onclick="limpiarImportacionBanco()" class="px-3 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold">
+                                Limpiar
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- BARRA DE EXPORTACIÓN CSV IDÉNTICO AL BANCO (SOLO APROBADOS) -->
+                    <div id="banco-export-bar" class="hidden p-4 rounded-xl bg-gradient-to-r from-emerald-950/70 via-slate-900 to-sky-950/60 border-2 border-emerald-500/40 flex flex-wrap items-center justify-between gap-4 shadow-lg">
+                        <div>
+                            <div class="text-xs font-extrabold uppercase tracking-wider text-emerald-400">✅ CSV Filtrado Listo — Formato Exacto del Banco</div>
+                            <p class="text-xs text-slate-300 mt-0.5">
+                                Conserva exactamente los mismos encabezados, columnas y formato que te dio el banco, pero <strong>solo con los cheques APROBADOS</strong>. Los no aprobados ya quedaron guardados en <strong>En Investigación</strong>.
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <a id="btn-descargar-csv-aprobados" href="#" class="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs md:text-sm shadow-lg shadow-emerald-600/30 flex items-center gap-2 transition">
+                                <i data-lucide="download" class="w-4 h-4"></i>
+                                <span>Descargar CSV SOLO APROBADOS</span>
+                            </a>
+                            <button id="btn-ir-investigacion-lote" type="button" onclick="cambiarTab('investigacion')" class="hidden px-4 py-3 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 font-bold text-xs flex items-center gap-1.5 transition">
+                                <i data-lucide="alert-octagon" class="w-4 h-4"></i>
+                                <span id="lbl-ir-investigacion">Investigar No Aprobados →</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- RESUMEN FINANCIERO POST-AUDITORÍA BANCO -->
+                    <div id="banco-resumen-auditoria" class="hidden grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <div class="p-4 rounded-xl bg-emerald-950/30 border border-emerald-500/30">
+                            <div class="text-[11px] font-bold uppercase text-emerald-400">🟢 ACEPTAR EN BANCO + RECIBO PRESEA</div>
+                            <div class="text-xl font-black text-emerald-300 font-mono-numbers mt-1" id="banco-res-apr-monto">$0</div>
+                            <div class="text-xs text-emerald-200/80" id="banco-res-apr-cant">0 cheques seguros</div>
+                        </div>
+                        <div class="p-4 rounded-xl bg-amber-950/30 border border-amber-500/30">
+                            <div class="text-[11px] font-bold uppercase text-amber-400">🟡 GUARDADOS EN INVESTIGACIÓN (OBSERVADOS)</div>
+                            <div class="text-xl font-black text-amber-300 font-mono-numbers mt-1" id="banco-res-obs-monto">$0</div>
+                            <div class="text-xs text-amber-200/80" id="banco-res-obs-cant">0 cheques observados</div>
+                        </div>
+                        <div class="p-4 rounded-xl bg-rose-950/30 border border-rose-500/30">
+                            <div class="text-[11px] font-bold uppercase text-rose-400">🔴 GUARDADOS EN INVESTIGACIÓN (RECHAZADOS)</div>
+                            <div class="text-xl font-black text-rose-300 font-mono-numbers mt-1" id="banco-res-rec-monto">$0</div>
+                            <div class="text-xs text-rose-200/80" id="banco-res-rec-cant">0 cheques bloqueados</div>
+                        </div>
+                    </div>
+
+                    <!-- CONTROLES DE VISTA Y FILTRO DE RESULTADOS -->
+                    <div id="banco-controles-vista" class="hidden flex flex-wrap items-center justify-between gap-3 pt-1">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button type="button" onclick="filtrarResultadosBanco('TODOS', this)" class="filtro-banco-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40">Todos</button>
+                            <button type="button" onclick="filtrarResultadosBanco('APROBADO', this)" class="filtro-banco-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-slate-300 border border-white/10 hover:border-emerald-500/40">🟢 Aprobados</button>
+                            <button type="button" onclick="filtrarResultadosBanco('OBSERVADO', this)" class="filtro-banco-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-slate-300 border border-white/10 hover:border-amber-500/40">🟡 Observados</button>
+                            <button type="button" onclick="filtrarResultadosBanco('RECHAZADO', this)" class="filtro-banco-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-slate-300 border border-white/10 hover:border-rose-500/40">🔴 Rechazados</button>
+                        </div>
+                        <div class="flex items-center gap-1.5 bg-slate-900/90 p-1 rounded-xl border border-white/10">
+                            <button type="button" id="btn-vista-tarjetas" onclick="cambiarVistaBanco('tarjetas')" class="px-3 py-1 rounded-lg text-xs font-bold bg-sky-600 text-white">🗂️ Vista Tarjetas</button>
+                            <button type="button" id="btn-vista-tabla" onclick="cambiarVistaBanco('tabla')" class="px-3 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">📋 Vista Tabla</button>
+                        </div>
+                    </div>
+
+                    <!-- TARJETAS DETALLADAS ESTILO DICTAMEN EXPRESS (POR DEFECTO AL SUBIR CSV) -->
+                    <div id="banco-tarjetas-container" class="space-y-6"></div>
+
+                    <!-- TABLA DE CHEQUES DEL BANCO (VISTA COMPACTA OPCIONAL) -->
+                    <div id="banco-tabla-wrapper" class="hidden overflow-x-auto rounded-xl border border-white/10">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-900/90 text-slate-400 uppercase border-b border-white/10">
+                                <tr>
+                                    <th class="p-3 font-semibold">N° Cheque & Banco Emisor</th>
+                                    <th class="p-3 font-semibold">Librador & CUIT</th>
+                                    <th class="p-3 font-semibold">Importe & Vto</th>
+                                    <th class="p-3 font-semibold">Juicios / Rechazos BCRA</th>
+                                    <th class="p-3 font-semibold">Acción en Banco y Presea</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbody-banco" class="divide-y divide-white/5"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- HISTORIAL DE ARCHIVOS BANCARIOS PROCESADOS -->
+                <div class="mt-6 pt-5 border-t border-white/10">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                            <i data-lucide="history" class="w-4 h-4 text-sky-400"></i>
+                            Archivos Bancarios Procesados (Re-descargar CSV Solo Aprobados)
+                        </h3>
+                        <button type="button" onclick="cargarLotesBancarios()" class="text-[11px] text-sky-400 hover:underline">Refrescar</button>
+                    </div>
+                    <div id="lotes-bancarios-lista" class="space-y-2 text-xs text-slate-400">
+                        <!-- Cargado dinámicamente desde /api/lotes -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- TAB 6 (OPCIÓN 3): ESCANEAR CHEQUE (PDF / FOTO / CMC7)           -->
+        <!-- =============================================================== -->
+        <div id="tab-escaner" class="tab-content hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- SUBIR COMPROBANTE PDF O FOTO DE CHEQUE (OCR) -->
+                <div class="lg:col-span-6 glass-panel rounded-2xl p-6 border border-purple-500/20 space-y-4">
+                    <div class="pb-3 border-b border-white/10">
+                        <h2 class="text-base font-bold text-white flex items-center gap-2">
+                            <i data-lucide="file-scan" class="w-5 h-5 text-purple-400"></i>
+                            Leer Comprobante PDF de ECHEQ o Foto de Cheque
+                        </h2>
+                        <p class="text-xs text-slate-400 mt-0.5">
+                            Subí el PDF que te mandó el cliente por WhatsApp/Mail o una foto del cheque físico. El motor local (PDF + RapidOCR) extrae CUIT, Banco, N° Cheque, Monto y Vencimiento.
+                        </p>
+                    </div>
+
+                    <div id="dropzone-doc"
+                        class="border-2 border-dashed border-slate-700 hover:border-purple-500/60 rounded-2xl p-7 text-center cursor-pointer transition bg-slate-900/50">
+                        <input type="file" id="input-doc-cheque" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic" class="hidden" onchange="onSelectDocumento(event)">
+                        <div class="pointer-events-none">
+                            <div class="w-12 h-12 rounded-2xl bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-400 mx-auto mb-3">
+                                <i data-lucide="camera" class="w-6 h-6"></i>
+                            </div>
+                            <h3 class="text-sm font-bold text-white">Arrastrá el PDF del ECHEQ o la Foto del Cheque</h3>
+                            <p class="text-xs text-slate-400 mt-1">Formatos: PDF, JPG, PNG, HEIC • 100% procesado localmente en tu Mac</p>
+                        </div>
+                        <button type="button" onclick="event.stopPropagation(); document.getElementById('input-doc-cheque').click()"
+                            class="mt-3 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shadow inline-flex items-center gap-1.5 transition">
+                            <i data-lucide="folder-open" class="w-3.5 h-3.5"></i>
+                            <span>Elegir PDF o Foto</span>
+                        </button>
+                    </div>
+
+                    <div id="doc-preview-img-wrap" class="hidden rounded-xl overflow-hidden border border-white/10 bg-black/40 p-2">
+                        <img id="doc-preview-img" src="" alt="Vista previa del cheque" class="max-h-48 mx-auto rounded-lg object-contain">
+                    </div>
+
+                    <div id="doc-status-msg" class="hidden text-xs p-3 rounded-xl border"></div>
+
+                    <!-- DATOS EXTRAÍDOS -->
+                    <div id="doc-extracted-box" class="hidden p-4 rounded-xl bg-slate-900/90 border border-purple-500/30 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold uppercase text-purple-300">✨ Datos Extraídos Automáticamente</span>
+                            <span id="doc-metodo-badge" class="text-[10px] px-2 py-0.5 rounded bg-purple-500/20 text-purple-300"></span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2.5 text-xs">
+                            <div class="p-2.5 rounded-lg bg-white/5">
+                                <div class="text-[10px] text-slate-400 uppercase">CUIT Librador</div>
+                                <div id="ext-cuit" class="font-mono-numbers font-bold text-white mt-0.5">-</div>
+                            </div>
+                            <div class="p-2.5 rounded-lg bg-white/5">
+                                <div class="text-[10px] text-slate-400 uppercase">Banco Emisor</div>
+                                <div id="ext-banco" class="font-bold text-white mt-0.5 truncate">-</div>
+                            </div>
+                            <div class="p-2.5 rounded-lg bg-white/5">
+                                <div class="text-[10px] text-slate-400 uppercase">N° de Cheque</div>
+                                <div id="ext-nro" class="font-mono-numbers font-bold text-white mt-0.5">-</div>
+                            </div>
+                            <div class="p-2.5 rounded-lg bg-white/5">
+                                <div class="text-[10px] text-slate-400 uppercase">Importe / Vto</div>
+                                <div id="ext-monto" class="font-mono-numbers font-bold text-emerald-400 mt-0.5">-</div>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap gap-2 pt-1">
+                            <button type="button" onclick="pasarDatosExtraidosYAuditar(true)" class="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-purple-600 to-sky-600 hover:from-purple-500 hover:to-sky-500 text-white font-bold text-xs shadow flex items-center justify-center gap-1.5">
+                                <i data-lucide="shield-check" class="w-4 h-4"></i>
+                                Cargar y Auditar con el BCRA Ahora
+                            </button>
+                            <button type="button" onclick="pasarDatosExtraidosYAuditar(false)" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs">
+                                Solo completar formulario
+                            </button>
+                        </div>
+                        <details class="text-[11px] text-slate-400">
+                            <summary class="cursor-pointer hover:text-slate-200">Ver texto reconocido del documento</summary>
+                            <pre id="ext-texto-raw" class="mt-2 p-2.5 rounded-lg bg-black/50 text-slate-300 overflow-x-auto max-h-40 whitespace-pre-wrap font-mono"></pre>
+                        </details>
+                    </div>
+                </div>
+
+                <!-- LECTOR DE BANDA MAGNÉTICA CMC7 (CHEQUE FÍSICO) -->
+                <div class="lg:col-span-6 glass-panel rounded-2xl p-6 border border-sky-500/20 space-y-4">
+                    <div class="pb-3 border-b border-white/10">
+                        <h2 class="text-base font-bold text-white flex items-center gap-2">
+                            <i data-lucide="barcode" class="w-5 h-5 text-sky-400"></i>
+                            Lector Rápido de Banda Magnética CMC7 (Cheque Físico)
+                        </h2>
+                        <p class="text-xs text-slate-400 mt-0.5">
+                            Si tenés una lectora de cheques USB o copiás los 29 dígitos impresos al pie del cheque físico, la app decodifica al instante el Banco Emisor oficial del BCRA y el N° de Cheque.
+                        </p>
+                    </div>
+
+                    <div class="space-y-3">
+                        <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider">
+                            Código CMC7 (29 dígitos al pie del cheque)
+                        </label>
+                        <input type="text" id="input-cmc7" placeholder="Ej: 072 0045 0000 07812903 00012345678"
+                            class="w-full bg-slate-900/90 border border-slate-700 focus:border-sky-500 rounded-xl px-4 py-3 text-sm font-mono-numbers text-white placeholder-slate-500 focus:outline-none">
+
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" onclick="decodificarCMC7()" class="flex-1 py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow">
+                                <i data-lucide="cpu" class="w-4 h-4"></i>
+                                Decodificar CMC7
+                            </button>
+                            <button type="button" onclick="cargarEjemploCMC7()" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-semibold text-xs">
+                                Ejemplo Santander
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="cmc7-resultado-box" class="hidden p-4 rounded-xl bg-slate-900/90 border border-sky-500/30 space-y-3">
+                        <div class="text-xs font-bold text-sky-400 uppercase">✅ CMC7 Decodificado Correctamente</div>
+                        <div class="grid grid-cols-2 gap-2.5 text-xs">
+                            <div class="p-2.5 rounded-lg bg-white/5 col-span-2">
+                                <div class="text-[10px] text-slate-400 uppercase">Entidad Bancaria (BCRA)</div>
+                                <div id="cmc7-banco" class="font-bold text-white mt-0.5">-</div>
+                            </div>
+                            <div class="p-2.5 rounded-lg bg-white/5">
+                                <div class="text-[10px] text-slate-400 uppercase">N° de Cheque</div>
+                                <div id="cmc7-nro" class="font-mono-numbers font-bold text-emerald-400 mt-0.5">-</div>
+                            </div>
+                            <div class="p-2.5 rounded-lg bg-white/5">
+                                <div class="text-[10px] text-slate-400 uppercase">Sucursal / Cuenta</div>
+                                <div id="cmc7-cuenta" class="font-mono-numbers text-slate-200 mt-0.5">-</div>
+                            </div>
+                        </div>
+                        <button type="button" onclick="usarCMC7EnExpress()" class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow">
+                            Cargar Banco y N° de Cheque en Auditoría Express →
+                        </button>
+                    </div>
+
+                    <div class="p-3.5 rounded-xl bg-white/5 border border-white/5 text-[11px] text-slate-400 leading-relaxed">
+                        <strong class="text-slate-200">Estructura oficial CMC7 en Argentina:</strong><br>
+                        <code class="text-sky-300">BBB</code> (Banco: 072 Santander, 011 Nación, 007 Galicia) •
+                        <code class="text-slate-300">SSS</code> (Sucursal) •
+                        <code class="text-slate-300">PPPP</code> (Cód. Postal) •
+                        <code class="text-emerald-300">NNNNNNNN</code> (N° Cheque) •
+                        <code class="text-slate-300">CCCCCCCCCCC</code> (Cuenta).
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- TAB 7 (OPCIÓN 2 EN STANDBY): CONEXIÓN API BANCOS                -->
+        <!-- =============================================================== -->
+        <div id="tab-api-bancos" class="tab-content hidden space-y-6">
+            <div class="glass-panel rounded-2xl p-6 border border-white/10">
+                <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-white/10 mb-5">
+                    <div>
+                        <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                            <i data-lucide="plug-zap" class="w-5 h-5 text-amber-400"></i>
+                            Conexión Directa por API Bancaria (Opción 2 — En Standby)
+                        </h2>
+                        <p class="text-xs text-slate-400 mt-0.5">
+                            Módulo preparado para lectura automática de ECHEQs recibidos en las cuentas de Palaversich sin bajar archivos. Se activará cuando dispongan de las credenciales oficiales del banco.
+                        </p>
+                    </div>
+                    <span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                        ⏸️ En pausa hasta confirmación
+                    </span>
+                </div>
+
+                <div id="api-bancos-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- Cargado dinámicamente desde /api/bancos-api-status -->
+                </div>
+
+                <div class="mt-5 p-4 rounded-xl bg-sky-950/30 border border-sky-500/20 text-xs text-slate-300 leading-relaxed">
+                    <strong class="text-sky-300">💡 Recomendación para cuando decidan activarlo:</strong>
+                    Como Palaversich opera con <strong>Santander, Banco Nación, Galicia y otros bancos</strong>, la alternativa más práctica para la Fase 2 es conectar <strong>Interbanking API</strong> (unifica todos los bancos en un solo conector) o solicitar las credenciales de API Empresas directamente al ejecutivo de cada banco. Mientras tanto, la pestaña <strong>"Desde Cuenta Bancaria (Excel/CSV)"</strong> ya funciona hoy con todos esos bancos.
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="border-t border-white/10 py-4 px-6 text-center text-xs text-slate-500 bg-[#080c14]">
+        <div class="max-w-7xl mx-auto flex flex-wrap justify-between items-center gap-2">
+            <div>Ecosistema Agroindustrial • Presea ERP & BCRA Real-time Gatekeeper</div>
+            <div>Palaversich y Cía. S.A.C. (Barenbrug Argentina)</div>
+        </div>
+    </footer>
+
+    <!-- =============================================================== -->
+    <!-- MODAL: MARCAR RECIBO PRESEA                                     -->
+    <!-- =============================================================== -->
+    <div id="modal-recibo" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-white/10 rounded-2xl p-6 max-w-md w-full shadow-2xl">
+            <div class="flex items-center justify-between pb-3 border-b border-white/10 mb-4">
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                    <i data-lucide="receipt" class="w-5 h-5 text-sky-400"></i>
+                    Vincular a Recibo Oficial Presea
+                </h3>
+                <button onclick="cerrarModalRecibo()" class="text-slate-400 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <p class="text-xs text-slate-300 mb-4">
+                Ingresá el número de recibo de cobranza generado en Presea ERP para cerrar la trazabilidad:
+            </p>
+
+            <input type="hidden" id="modal-cheque-id">
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">N° de Recibo Presea</label>
+                    <input type="text" id="modal-input-recibo" placeholder="Ej: REC-A-0001-00045129"
+                        class="w-full bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-xl px-3.5 py-2.5 text-sm font-mono-numbers text-white focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">Operador / Usuario</label>
+                    <input type="text" id="modal-input-usuario" value="Tesorería"
+                        class="w-full bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none">
+                </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 mt-6">
+                <button onclick="cerrarModalRecibo()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white">
+                    Cancelar
+                </button>
+                <button onclick="confirmarReciboPresea()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow">
+                    Confirmar Imputación
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =============================================================== -->
+    <!-- MODAL: CAMBIAR MI CONTRASEÑA                                    -->
+    <!-- =============================================================== -->
+    <div id="modal-password" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-white/10 rounded-2xl p-6 max-w-md w-full shadow-2xl">
+            <div class="flex items-center justify-between pb-3 border-b border-white/10 mb-4">
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                    <i data-lucide="key-round" class="w-5 h-5 text-sky-400"></i>
+                    Cambiar Mi Contraseña
+                </h3>
+                <button onclick="cerrarModalPassword()" class="text-slate-400 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form onsubmit="guardarPasswordPropia(event)" class="space-y-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Contraseña Actual</label>
+                    <input type="password" id="pwd-actual" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Nueva Contraseña (mín. 4 caracteres)</label>
+                    <input type="password" id="pwd-nueva" required minlength="4" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Repetir Nueva Contraseña</label>
+                    <input type="password" id="pwd-confirmar" required minlength="4" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500">
+                </div>
+                <div id="pwd-msg" class="hidden text-xs p-2.5 rounded-xl border"></div>
+                <div class="flex items-center justify-end gap-2 pt-2">
+                    <button type="button" onclick="cerrarModalPassword()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow">Actualizar Contraseña</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- =============================================================== -->
+    <!-- MODAL: GESTIÓN DE USUARIOS Y PERMISOS POR PESTAÑA (SOLO ADMIN)  -->
+    <!-- =============================================================== -->
+    <div id="modal-usuarios" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-white/10 rounded-2xl p-6 max-w-3xl w-full shadow-2xl max-h-[90vh] overflow-y-auto space-y-5">
+            <div class="flex items-center justify-between pb-3 border-b border-white/10">
+                <div>
+                    <h3 class="text-base font-bold text-white flex items-center gap-2">
+                        <i data-lucide="users" class="w-5 h-5 text-indigo-400"></i>
+                        Gestión de Usuarios & Permisos por Pestaña
+                    </h3>
+                    <p class="text-[11px] text-slate-400 mt-0.5">Elegí exactamente qué pestañas puede ver cada usuario del equipo</p>
+                </div>
+                <button onclick="cerrarModalUsuarios()" class="text-slate-400 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- CREAR NUEVO USUARIO -->
+            <form onsubmit="crearNuevoUsuario(event)" class="p-4 rounded-xl bg-slate-950/70 border border-white/10 space-y-3">
+                <div class="text-xs font-bold uppercase text-indigo-300">+ Crear Nuevo Usuario</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input type="text" id="new-user-username" required placeholder="Usuario (ej: melani)" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+                    <input type="text" id="new-user-nombre" required placeholder="Nombre y Apellido" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+                    <input type="password" id="new-user-password" required minlength="4" placeholder="Contraseña inicial" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+                    <select id="new-user-rol" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+                        <option value="OPERADOR">OPERADOR (Tesorería / Cobranzas)</option>
+                        <option value="ADMIN">ADMIN (Puede gestionar usuarios)</option>
+                    </select>
+                </div>
+
+                <!-- CHECKBOXES DE PESTAÑAS PARA EL NUEVO USUARIO -->
+                <div class="pt-1">
+                    <div class="text-[11px] font-semibold text-slate-300 mb-2">Pestañas visibles para este usuario:</div>
+                    <div class="flex flex-wrap gap-2">
+                        <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-white/10 text-xs text-slate-200 cursor-pointer hover:border-emerald-500/40">
+                            <input type="checkbox" name="new-user-perm" value="banco" checked class="accent-emerald-500">
+                            <span>🛡️ Control de Cheques</span>
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-white/10 text-xs text-slate-200 cursor-pointer hover:border-rose-500/40">
+                            <input type="checkbox" name="new-user-perm" value="investigacion" checked class="accent-rose-500">
+                            <span>🔎 En Investigación</span>
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-white/10 text-xs text-slate-200 cursor-pointer hover:border-sky-500/40">
+                            <input type="checkbox" name="new-user-perm" value="cuit" checked class="accent-sky-500">
+                            <span>🔍 Consultar CUIT</span>
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-white/10 text-xs text-slate-200 cursor-pointer hover:border-sky-500/40">
+                            <input type="checkbox" name="new-user-perm" value="bandeja" checked class="accent-sky-500">
+                            <span>📥 Bandeja Presea</span>
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-white/10 text-xs text-slate-200 cursor-pointer hover:border-amber-500/40">
+                            <input type="checkbox" name="new-user-perm" value="api-bancos" class="accent-amber-500">
+                            <span>🔌 API Bancos</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div id="new-user-msg" class="hidden text-xs p-2 rounded-lg border"></div>
+                <div class="flex justify-end">
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow">Crear Usuario</button>
+                </div>
+            </form>
+
+            <!-- LISTADO DE USUARIOS CON EDICIÓN DE PESTAÑAS -->
+            <div class="space-y-3" id="lista-usuarios-cards"></div>
+        </div>
+    </div>
+
+    </div> <!-- /#app-shell -->
+
+    <!-- Scripts de la Aplicación -->
+    <script src="/app.js?v=9"></script>
+</body>
+</html>

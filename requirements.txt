@@ -1,0 +1,12 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+httpx==0.28.1
+openpyxl==3.1.5
+pypdf==5.1.0
+python-multipart==0.0.20
+pydantic==2.10.4
+psycopg2-binary==2.9.10
+python-dotenv==1.0.1
+Pillow==11.0.0
+# Opcional: descomentar solo en planes con >= 1 GB RAM (Render Starter o superior) para OCR en fotos escaneadas:
+# rapidocr-onnxruntime==1.4.4

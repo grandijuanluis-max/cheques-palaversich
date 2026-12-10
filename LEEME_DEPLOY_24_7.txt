@@ -1,0 +1,76 @@
+================================================================================
+  GUÍA DE DEPLOY 24/7 — CONTROL DE CHEQUES BCRA (PRE-RECIBO PRESEA)
+  Palaversich y Cía. S.A.C. (Barenbrug Argentina)
+  Arquitectura: GitHub + Supabase (PostgreSQL) + Render (24/7)
+================================================================================
+
+PASO 1 — CREAR LA BASE DE DATOS EN SUPABASE (2 minutos)
+--------------------------------------------------------------------------------
+1. Ingresá a https://supabase.com y creá un nuevo proyecto (ej: control-cheques-palaversich).
+   Región recomendada: South America (São Paulo - sa-east-1).
+2. En el menú izquierdo abrí "SQL Editor" -> "New Query".
+3. Copiá y pegá todo el contenido del archivo:
+      schema_supabase_cheques.sql
+   y tocá "Run".
+4. En el menú superior tocá "Connect" -> "ORMs / Connection String" -> pestaña
+   "Transaction pooler" (o "Session pooler") y copiá la URI PostgreSQL:
+      postgresql://postgres.<ref>:<TU_PASSWORD>@aws-0-sa-east-1.pooler.supabase.com:6543/postgres
+5. (Opcional) Si querés migrar tus cheques/lotes/usuarios ya cargados en la Mac:
+   - Creá el archivo .env dentro de control-cheques-bcra/ con:
+       DATABASE_URL=postgresql://...
+   - Corré una sola vez:
+       /Users/melanigrandi/ANTY/venv/bin/python migrar_a_supabase.py
+   Nota: si empezás en blanco, al iniciar el servidor en Render la app crea
+   automáticamente los usuarios iniciales y carga los 5.124 clientes desde
+   clientes_presea.csv.
+
+PASO 2 — SUBIR EL CÓDIGO A GITHUB (1 minuto)
+--------------------------------------------------------------------------------
+1. Creá un repositorio PRIVADO en GitHub (ej: control-cheques-bcra-palaversich).
+2. Subí todos los archivos sueltos de la carpeta:
+      SUBIR_A_GITHUB_CONTROL_CHEQUES/
+   (están todos planos en la raíz, SIN subcarpetas, listos para arrastrar
+   directo a GitHub web).
+
+   Si preferís por terminal:
+     cd /Users/melanigrandi/ANTY/SUBIR_A_GITHUB_CONTROL_CHEQUES
+     git init
+     git add .
+     git commit -m "Deploy inicial Control de Cheques BCRA 24/7"
+     git branch -M main
+     git remote add origin https://github.com/<TU_USUARIO>/<TU_REPO>.git
+     git push -u origin main
+
+PASO 3 — PUBLICAR 24/7 EN RENDER (3 minutos)
+--------------------------------------------------------------------------------
+1. Ingresá a https://dashboard.render.com -> "New +" -> "Web Service".
+2. Conectá el repositorio de GitHub recién creado.
+3. Render detecta automáticamente render.yaml (o cargá estos valores):
+   - Runtime:        Python 3
+   - Build Command:  pip install -r requirements.txt
+   - Start Command:  uvicorn server:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
+   - Health Check:   /api/health
+4. En "Environment Variables" agregá:
+   - PYTHON_VERSION = 3.11.9
+   - DATABASE_URL   = <la URI PostgreSQL de Supabase del Paso 1>
+   - (Opcional) ADMIN_INITIAL_PASSWORD     = <clave inicial deseada para admin>
+   - (Opcional) TESORERIA_INITIAL_PASSWORD = <clave inicial deseada para tesoreria>
+5. Plan recomendado para entrega a cliente 24/7:
+   - OPCIÓN A (Recomendada para entregar a Palaversich):
+     Plan "Starter" (USD 7/mes) -> corre 24/7 REAL, sin dormirse nunca,
+     respuesta instantánea todo el día y permite activar OCR de fotos.
+   - OPCIÓN B (Costo $0 con Plan "Free"):
+     Si elegís Plan "Free", configurá un monitor gratuito en https://uptimerobot.com
+     o https://cron-job.org haciendo ping HTTP GET cada 5 minutos a:
+       https://<tu-app>.onrender.com/api/health
+     para mantenerla despierta durante el horario operativo.
+
+PASO 4 — VERIFICACIÓN FINAL ANTES DE ENTREGAR AL CLIENTE
+--------------------------------------------------------------------------------
+1. Abrí https://<tu-app>.onrender.com/api/health
+   Debe responder:
+     {"status":"ok","service":"control-cheques-bcra","db":"postgres"}
+2. Abrí https://<tu-app>.onrender.com e iniciá sesión con "admin".
+3. Cambiá las contraseñas iniciales desde el menú de usuarios y creá los
+   usuarios individuales del equipo de Tesorería con sus pestañas habilitadas.
+4. Entregá el link y el documento MANUAL_ENTREGA_CLIENTE.md al cliente.
