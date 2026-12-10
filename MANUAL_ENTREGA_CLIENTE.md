@@ -1,6 +1,7 @@
 # Manual de Entrega y Uso — Control de Cheques BCRA (Pre-Recibo Presea)
 
-**Cliente:** Palaversich y Cía. S.A.C. (Barenbrug Argentina)  
+**Cliente:** Palaversich y Cía. S.A.C. (CUIT `30-52352296-1`)  
+**Domicilio social:** Álvarez Condarco 612, Pergamino, Provincia de Buenos Aires  
 **Sistema:** Control de Cheques BCRA — Auditoría Pre-Recibo Presea ERP  
 **Disponibilidad:** Acceso web 24/7 desde cualquier PC, notebook o celular (HTTPS seguro)
 

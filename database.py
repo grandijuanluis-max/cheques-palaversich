@@ -13,15 +13,6 @@ from typing import Any, Dict, List, Optional
 
 from db_compat import DB_PATH, get_connection, get_table_columns, is_postgres
 
-_BASE_DIR = os.path.dirname(__file__)
-_FLAT_CSV = os.path.join(_BASE_DIR, "clientes_presea.csv")
-_BUNDLED_CSV = os.path.join(_BASE_DIR, "data", "clientes_presea.csv")
-_LEGACY_CSV = os.path.join(os.path.dirname(_BASE_DIR), "palaversich", "data", "clientes_emails.csv")
-CLIENTES_CSV_PATH = (
-    _FLAT_CSV if os.path.exists(_FLAT_CSV)
-    else (_BUNDLED_CSV if os.path.exists(_BUNDLED_CSV) else _LEGACY_CSV)
-)
-
 
 def init_db():
     conn = get_connection()
@@ -41,10 +32,8 @@ def init_db():
                        AND column_name IN ('lote_id', 'raw_row_json', 'cuit_endosante', 'estado_investigacion', 'notas_investigacion', 'fecha_resolucion')) AS cols
             """).fetchone()
             if chk and int(chk["tbls"]) >= 3 and int(chk["cols"]) >= 6:
-                cnt_cli = cursor.execute("SELECT COUNT(*) AS cnt FROM clientes_presea").fetchone()
-                if cnt_cli and int(cnt_cli["cnt"]) > 0:
-                    conn.close()
-                    return
+                conn.close()
+                return
         except Exception:
             try:
                 conn.rollback()
@@ -138,34 +127,6 @@ def init_db():
     """)
 
     conn.commit()
-
-    # Si clientes_presea está vacía, importar el padrón oficial de clientes de Palaversich
-    cursor.execute("SELECT COUNT(*) as cnt FROM clientes_presea")
-    count = cursor.fetchone()["cnt"]
-    if count == 0 and os.path.exists(CLIENTES_CSV_PATH):
-        try:
-            with open(CLIENTES_CSV_PATH, mode="r", encoding="utf-8-sig", errors="ignore") as f:
-                reader = csv.DictReader(f, delimiter=",")
-                batch = []
-                for row in reader:
-                    nombre = (row.get("razon_social") or "").strip().strip("*")
-                    cuit = (row.get("cuit") or "").strip()
-                    codigo = (row.get("codigo_cliente") or "").strip()
-                    telefono = (row.get("telefono") or "").strip()
-                    email = (row.get("email") or "").strip()
-                    if "sgmontajes" in email.lower():
-                        email = ""
-                    if nombre:
-                        batch.append((codigo, nombre, cuit, telefono, email, "", ""))
-                if batch:
-                    cursor.executemany("""
-                        INSERT INTO clientes_presea (codigo, nombre, cuit, telefono, email, condicion, localidad)
-                        VALUES (?, ?, ?, ?, ?, ?, ?)
-                    """, batch)
-            conn.commit()
-        except Exception as e:
-            print(f"Aviso al importar padrón Palaversich: {e}")
-
     conn.close()
 
 

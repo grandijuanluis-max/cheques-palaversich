@@ -719,25 +719,24 @@ def generar_excel_plantilla(banco: str = "SANTANDER") -> bytes:
         ws.append(["Cuenta: PALAVERSICH Y CIA S.A.C. - CUIT 30-52352296-1"])
         ws.append([])
         ws.append(["Número de cheque", "CUIT del emisor", "Nombre del emisor", "Banco emisor", "Monto", "Fecha de pago", "Estado", "CMC7"])
-        ws.append(["41276272", "30-71448582-9", "MUTUAL DE EMP REGIONALES", "BANCO CREDICOOP", 5535000.00, "30/01/2027", "Endoso Recibido", "19126724454127627202670028403"])
-        ws.append(["4829102", "30-71444556-8", "2 HORACIOS S.R.L.", "BANCO GALICIA", 1420000.50, "28/12/2026", "Pendiente de Aceptación", "00703100000482910212345678901"])
+        ws.append(["41276272", "30-50001091-2", "CLIENTE EJEMPLO 1 S.A.", "BANCO NACION", 1500000.00, "30/01/2027", "Pendiente de Aceptación", "01100000004127627200012345678"])
+        ws.append(["4829102", "30-50000173-5", "CLIENTE EJEMPLO 2 S.R.L.", "BANCO GALICIA", 980000.50, "28/12/2026", "Pendiente de Aceptación", "00703100000482910212345678901"])
     elif banco_up == "NACION":
         ws.title = "ECHEQs_BNA"
         ws.append(["BANCO DE LA NACION ARGENTINA - BNA EMPRESAS - CONSULTA DE ECHEQS"])
-        ws.append(["Beneficiario: PALAVERSICH Y CIA S.A.C."])
+        ws.append(["Beneficiario: PALAVERSICH Y CIA S.A.C. - CUIT 30-52352296-1"])
         ws.append([])
         ws.append(["N° Cheque", "CUIT Librador", "Denominación", "Entidad Girada", "Importe ($)", "F. Pago", "Estado ECHEQ"])
-        ws.append(["41276272", "30714485829", "MUTUAL DE EMP REGIONALES", "191 - BANCO CREDICOOP", "$ 5.535.000,00", "30/01/2027", "EMITIDO-PENDIENTE"])
-        ws.append(["6638291", "30715755293", "4 RUMBOS SRL", "011 - BANCO DE LA NACION ARGENTINA", "$ 1.510.000,00", "05/01/2027", "EMITIDO-PENDIENTE"])
+        ws.append(["41276272", "30500010912", "CLIENTE EJEMPLO 1 S.A.", "011 - BANCO DE LA NACION ARGENTINA", "$ 1.500.000,00", "30/01/2027", "EMITIDO-PENDIENTE"])
+        ws.append(["6638291", "30500001735", "CLIENTE EJEMPLO 2 S.R.L.", "007 - BANCO DE GALICIA Y BUENOS AIRES S.A.", "$ 980.000,00", "05/01/2027", "EMITIDO-PENDIENTE"])
     else:
         ws.title = "ECHEQs_Santander"
         ws.append(["BANCO SANTANDER ARGENTINA - ONLINE BANKING EMPRESAS"])
-        ws.append(["Reporte: Cheques Electrónicos (ECHEQ) Recibidos - PALAVERSICH Y CIA S.A.C."])
+        ws.append(["Reporte: Cheques Electrónicos (ECHEQ) Recibidos - PALAVERSICH Y CIA S.A.C. (CUIT 30-52352296-1)"])
         ws.append([])
         ws.append(["Nro. Cheque", "CUIT Emisor", "Razón Social Emisor", "Banco Girado", "Importe", "Fecha de Pago", "Estado", "CMC7"])
-        ws.append(["41276272", "30-71448582-9", "MUTUAL DE EMP REGIONALES", "Banco Credicoop", "$ 5.535.000,00", "30/01/2027", "Pendiente de Aceptación", "19126724454127627202670028403"])
-        ws.append(["1928374", "30-71444556-8", "2 HORACIOS S.R.L.", "Santander", "$ 980.000,00", "10/12/2026", "Pendiente de Aceptación", "07202200000192837400012345678"])
-        ws.append(["6638291", "30-71575529-3", "4 RUMBOS SRL", "Banco Nación", "$ 1.510.000,00", "05/01/2027", "Pendiente de Aceptación", "01101000000663829100012345678"])
+        ws.append(["41276272", "30-50001091-2", "CLIENTE EJEMPLO 1 S.A.", "Banco Nación", "$ 1.500.000,00", "30/01/2027", "Pendiente de Aceptación", "01100000004127627200012345678"])
+        ws.append(["1928374", "30-50000173-5", "CLIENTE EJEMPLO 2 S.R.L.", "Banco Galicia", "$ 980.000,00", "10/12/2026", "Pendiente de Aceptación", "00702200000192837400012345678"])
 
     buf = io.BytesIO()
     wb.save(buf)

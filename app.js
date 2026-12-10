@@ -958,9 +958,8 @@ function abrirModalReciboDesdeExpress() {
 
 function cargarEjemploLote() {
     const ejemplo = [
-        "30714485829;191;41276272;5535000;2027-01-30;MUTUAL DE EMP REGIONALES",
-        "30714445568;7;1928374;980000;2026-12-20;2 HORACIOS S.R.L.",
-        "30715755293;11;6638291;1510000;2027-01-05;4 RUMBOS SRL"
+        "30500010912;11;41276272;1500000;2027-01-30;CLIENTE EJEMPLO 1 S.A.",
+        "30500001735;7;1928374;980000;2026-12-20;CLIENTE EJEMPLO 2 S.R.L."
     ].join("\n");
     document.getElementById("textarea-lote").value = ejemplo;
 }

@@ -976,7 +976,8 @@ async def ver_certificado(uuid_code: str):
             <div class="header">
                 <div>
                     <h2 style="margin:0; color:#0f172a;">CERTIFICADO DE AUDITORÍA BCRA</h2>
-                    <p style="margin:4px 0 0 0; color:#64748b; font-size:13px;">Validación Pre-Recibo para Presea ERP • Palaversich y Cía.</p>
+                    <p style="margin:4px 0 0 0; color:#64748b; font-size:13px;">Validación Pre-Recibo para Presea ERP • <strong>Palaversich y Cía. S.A.C.</strong></p>
+                    <p style="margin:2px 0 0 0; color:#64748b; font-size:11.5px;">CUIT 30-52352296-1 • Álvarez Condarco 612, Pergamino, Buenos Aires</p>
                 </div>
                 <div style="text-align: right;">
                     <div style="font-family: monospace; font-size: 16px; font-weight: bold; color: #0f172a;">ID: {ch['uuid']}</div>

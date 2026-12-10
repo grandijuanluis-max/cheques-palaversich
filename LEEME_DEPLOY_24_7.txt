@@ -21,8 +21,7 @@ PASO 1 — CREAR LA BASE DE DATOS EN SUPABASE (2 minutos)
    - Corré una sola vez:
        /Users/melanigrandi/ANTY/venv/bin/python migrar_a_supabase.py
    Nota: si empezás en blanco, al iniciar el servidor en Render la app crea
-   automáticamente los usuarios iniciales y carga los 5.124 clientes desde
-   clientes_presea.csv.
+   automáticamente las tablas y los usuarios iniciales.
 
 PASO 2 — SUBIR EL CÓDIGO A GITHUB (1 minuto)
 --------------------------------------------------------------------------------
