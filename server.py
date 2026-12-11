@@ -31,7 +31,6 @@ from auth import (
     toggle_activo_usuario,
 )
 from bank_importer import (
-    generar_excel_plantilla,
     parsear_archivo_bancario,
     parsear_cmc7,
     resolver_codigo_banco,
@@ -118,8 +117,6 @@ def _verificar_permiso_ruta(path: str, user: Dict[str, Any]) -> bool:
 
     if (
         path.startswith("/api/importar-banco")
-        or path.startswith("/api/demo-banco")
-        or path.startswith("/api/plantilla-banco")
         or path.startswith("/api/auditar-cheque")
         or path.startswith("/api/auditar-masivo")
         or path.startswith("/api/parsear-cmc7")
@@ -1080,42 +1077,6 @@ async def importar_archivo_banco(
         raise HTTPException(status_code=400, detail=resultado.get("error", "No se pudo procesar el archivo."))
 
     return resultado
-
-
-@app.get("/api/plantilla-banco/{banco}")
-async def descargar_plantilla_banco(banco: str):
-    """
-    Descarga un Excel (.xlsx) realista con formato de exportación de Santander, Galicia o Nación.
-    """
-    banco_clean = banco.upper()
-    if banco_clean not in ("SANTANDER", "GALICIA", "NACION"):
-        banco_clean = "SANTANDER"
-
-    xlsx_bytes = generar_excel_plantilla(banco_clean)
-    return Response(
-        content=xlsx_bytes,
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f"attachment; filename=ECHEQs_{banco_clean}_Palaversich.xlsx"},
-    )
-
-
-@app.get("/api/demo-banco/{banco}")
-async def cargar_demo_banco(banco: str):
-    """
-    Simula la importación inmediata de un Excel exportado de Santander, Galicia o Nación
-    para probar la auditoría en 1 clic sin subir archivo manualmente.
-    """
-    banco_clean = banco.upper()
-    if banco_clean not in ("SANTANDER", "GALICIA", "NACION"):
-        banco_clean = "SANTANDER"
-
-    xlsx_bytes = generar_excel_plantilla(banco_clean)
-    bancos_bcra = await bcra.get_entidades()
-    return parsear_archivo_bancario(
-        filename=f"ECHEQs_{banco_clean}_Palaversich.xlsx",
-        content=xlsx_bytes,
-        bancos_bcra=bancos_bcra,
-    )
 
 
 # ==============================================================================

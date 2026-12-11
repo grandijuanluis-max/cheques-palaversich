@@ -9,7 +9,7 @@
 
 ## 1. Datos de Acceso
 
-- **URL del sistema:** `https://<COMPLETAR-URL-RENDER>.onrender.com`
+- **URL del sistema:** https://cheques-palaversich.onrender.com/
 - **Usuarios iniciales (se recomienda cambiar las contraseñas en el primer ingreso):**
 
 | Usuario | Rol | Contraseña inicial | Acceso |
@@ -51,5 +51,5 @@ Permite validar cheques físicos y ECHEQs en tiempo real contra el **Banco Centr
 ## 3. Respaldo y Mantenimiento
 
 - **Base de datos en la nube (Supabase PostgreSQL):** toda la información (cheques auditados, lotes bancarios, resoluciones, usuarios y padrón de clientes) queda resguardada con persistencia continua.
-- **Monitoreo de estado:** `https://<COMPLETAR-URL-RENDER>.onrender.com/api/health`
+- **Monitoreo de estado:** https://cheques-palaversich.onrender.com/api/health
 - **Sesiones:** protegidas con contraseñas cifradas (PBKDF2-SHA256) y cookies seguras HTTPS con vencimiento automático de 12 horas.

@@ -629,30 +629,6 @@ function onCuitInput(val) {
 //  AUDITORÍA EXPRESS (1 CHEQUE)
 // ==============================================================================
 
-function cargarEjemploDemo() {
-    // Ejemplo de prueba con alertas (Vicentin / mora e insolvencia bancaria)
-    document.getElementById("input-cuit").value = "30500959629";
-    onCuitInput("30500959629");
-    document.getElementById("select-banco").value = "11"; // Banco Nación
-    document.getElementById("input-numero-cheque").value = "8492018";
-    document.getElementById("input-monto").value = "450000.00";
-    document.getElementById("input-fecha-vto").value = "2026-12-15";
-    document.getElementById("input-cliente-presea").value = "VICENTIN SAIC";
-    document.getElementById("input-observaciones").value = "Pago Anticipo Factura A-0001-00049281";
-}
-
-function cargarEjemploAprobado() {
-    // Ejemplo de prueba limpio y aprobado (Cargill / Situación 1 en todos los bancos)
-    document.getElementById("input-cuit").value = "30506792165";
-    onCuitInput("30506792165");
-    document.getElementById("select-banco").value = "7"; // Banco Galicia
-    document.getElementById("input-numero-cheque").value = "7812903";
-    document.getElementById("input-monto").value = "1250000.00";
-    document.getElementById("input-fecha-vto").value = "2026-12-20";
-    document.getElementById("input-cliente-presea").value = "CARGILL SACI";
-    document.getElementById("input-observaciones").value = "Pago Factura Barenbrug Forrajeras F-0004-00019283";
-}
-
 async function ejecutarAuditoriaExpress(event) {
     event.preventDefault();
 
@@ -955,14 +931,6 @@ function abrirModalReciboDesdeExpress() {
 // ==============================================================================
 //  AUDITORÍA MASIVA (CARTERA / LOTE)
 // ==============================================================================
-
-function cargarEjemploLote() {
-    const ejemplo = [
-        "30500010912;11;41276272;1500000;2027-01-30;CLIENTE EJEMPLO 1 S.A.",
-        "30500001735;7;1928374;980000;2026-12-20;CLIENTE EJEMPLO 2 S.R.L."
-    ].join("\n");
-    document.getElementById("textarea-lote").value = ejemplo;
-}
 
 function limpiarLote() {
     document.getElementById("textarea-lote").value = "";
@@ -1290,6 +1258,30 @@ function investigarCuitDirectamente(cuit) {
     consultarCuitDirecto();
 }
 
+function actualizarBotonLimpiarCuit() {
+    const input = document.getElementById("input-cuit-directo");
+    const container = document.getElementById("cuit-directo-resultado");
+    const btnX = document.getElementById("btn-limpiar-cuit-x");
+    const btnLimpiar = document.getElementById("btn-limpiar-cuit");
+    const hayContenido = Boolean((input && input.value.trim()) || (container && !container.classList.contains("hidden")));
+    if (btnX) btnX.classList.toggle("hidden", !hayContenido);
+    if (btnLimpiar) btnLimpiar.classList.toggle("hidden", !hayContenido);
+}
+
+function limpiarConsultaCuit() {
+    const input = document.getElementById("input-cuit-directo");
+    const container = document.getElementById("cuit-directo-resultado");
+    if (input) {
+        input.value = "";
+        input.focus();
+    }
+    if (container) {
+        container.innerHTML = "";
+        container.classList.add("hidden");
+    }
+    actualizarBotonLimpiarCuit();
+}
+
 async function consultarCuitDirecto() {
     const cuitInput = document.getElementById("input-cuit-directo").value.replace(/\D/g, "");
     if (!validarCuitModulo11(cuitInput)) {
@@ -1299,6 +1291,7 @@ async function consultarCuitDirecto() {
 
     const container = document.getElementById("cuit-directo-resultado");
     container.classList.remove("hidden");
+    actualizarBotonLimpiarCuit();
     container.innerHTML = `
         <div class="p-8 text-center text-slate-400 flex items-center justify-center gap-3">
             <span class="animate-spin">⏳</span> Consultando en vivo Central de Deudores, Evolución 24 meses y Cheques Rechazados del Banco Central (BCRA)...
@@ -1570,30 +1563,6 @@ async function subirArchivoBanco(file) {
     } catch (err) {
         alert(`Error al importar archivo: ${err.message}`);
         document.getElementById("banco-preview-section").classList.add("hidden");
-    }
-}
-
-async function probarDemoBanco(bancoCodigo) {
-    document.getElementById("banco-preview-section").classList.remove("hidden");
-    document.getElementById("banco-resumen-auditoria").classList.add("hidden");
-    document.getElementById("banco-export-bar").classList.add("hidden");
-    document.getElementById("banco-controles-vista").classList.add("hidden");
-    document.getElementById("banco-tabla-wrapper").classList.add("hidden");
-    document.getElementById("banco-tarjetas-container").innerHTML = `
-        <div class="glass-panel rounded-2xl p-10 border border-sky-500/30 text-center flex flex-col items-center justify-center">
-            <div class="w-12 h-12 rounded-full border-4 border-sky-500/20 border-t-sky-500 animate-spin mb-3"></div>
-            <div class="text-sm font-bold text-white">Generando exportación demo de ${bancoCodigo} y consultando al BCRA...</div>
-        </div>
-    `;
-
-    try {
-        const resp = await fetch(`/api/demo-banco/${bancoCodigo}`);
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data.detail || "Error generando demo");
-        mostrarPreviewChequesBanco(data);
-        await auditarChequesDeBanco();
-    } catch (err) {
-        alert(`Error: ${err.message}`);
     }
 }
 
@@ -1950,7 +1919,7 @@ function renderizarTarjetasBanco(items) {
 
 async function auditarChequesDeBanco() {
     if (!CHEQUES_IMPORTADOS_BANCO.length) {
-        alert("Primero subí un archivo del banco o cargá una simulación.");
+        alert("Primero subí un archivo CSV o Excel del banco.");
         return;
     }
 
@@ -2418,11 +2387,6 @@ function pasarDatosExtraidosYAuditar(auditarAhora) {
     if (auditarAhora && d.cuit && d.codigo_entidad && d.numero_cheque) {
         document.getElementById("form-auditoria").requestSubmit();
     }
-}
-
-function cargarEjemploCMC7() {
-    document.getElementById("input-cmc7").value = "072 045 0000 07812903 00012345678";
-    decodificarCMC7();
 }
 
 async function decodificarCMC7() {
