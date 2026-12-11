@@ -862,7 +862,7 @@ function mostrarResultadoAuditoria(data) {
     sitStatus.textContent = `Situación ${sit}`;
     if (sit === 1) {
         sitStatus.className = "text-base font-bold mt-2 text-emerald-400";
-        sitDet.textContent = `Normal en ${deudores.cantidad_entidades || 0} bancos ($${(deudores.total_deuda_miles || 0).toLocaleString()} mil).`;
+        sitDet.textContent = `Normal en ${deudores.cantidad_entidades || 0} bancos (${formatearPesosDesdeMiles(deudores.total_deuda_miles)}).`;
     } else if (sit === 2) {
         sitStatus.className = "text-base font-bold mt-2 text-amber-400";
         sitDet.textContent = `Seguimiento especial (Atraso máx: ${deudores.dias_atraso_max || 0} días).`;
@@ -1258,6 +1258,11 @@ function investigarCuitDirectamente(cuit) {
     consultarCuitDirecto();
 }
 
+function formatearPesosDesdeMiles(montoMiles) {
+    const pesos = Math.round((Number(montoMiles) || 0) * 1000);
+    return "$" + pesos.toLocaleString("es-AR");
+}
+
 function actualizarBotonLimpiarCuit() {
     const input = document.getElementById("input-cuit-directo");
     const container = document.getElementById("cuit-directo-resultado");
@@ -1325,7 +1330,7 @@ async function consultarCuitDirecto() {
             periodos.forEach(p => {
                 const bg = p.max_situacion >= 3 ? "bg-rose-500/25 border-rose-500/50 text-rose-300" : (p.max_situacion === 2 ? "bg-amber-500/25 border-amber-500/50 text-amber-300" : "bg-emerald-500/15 border-emerald-500/30 text-emerald-300");
                 histHtml += `
-                    <div class="p-1.5 rounded-lg border text-center ${bg}" title="Deuda: $${(p.deuda_miles || 0).toLocaleString()} mil • Entidades: ${p.entidades_activas}">
+                    <div class="p-1.5 rounded-lg border text-center ${bg}" title="Deuda: ${formatearPesosDesdeMiles(p.deuda_miles)} • Entidades: ${p.entidades_activas}">
                         <div class="text-[9px] font-mono-numbers opacity-80">${p.periodo_fmt}</div>
                         <div class="text-xs font-black">Sit.${p.max_situacion}</div>
                     </div>
@@ -1343,7 +1348,7 @@ async function consultarCuitDirecto() {
                 <tr class="border-b border-white/5 hover:bg-white/5">
                     <td class="p-3 font-medium text-white">${ent.entidad}</td>
                     <td class="p-3 whitespace-nowrap"><span class="inline-block whitespace-nowrap px-2 py-0.5 rounded text-xs font-bold ${sitColor}">Sit. ${ent.situacion}</span></td>
-                    <td class="p-3 font-mono-numbers whitespace-nowrap">$${(ent.monto || 0).toLocaleString('es-AR')} mil</td>
+                    <td class="p-3 font-mono-numbers whitespace-nowrap">${formatearPesosDesdeMiles(ent.monto)}</td>
                     <td class="p-3 font-mono-numbers whitespace-nowrap">${ent.diasAtrasoPago || 0} días</td>
                     <td class="p-3 whitespace-nowrap">${ent.procesoJud ? '<span class="text-rose-400 font-bold whitespace-nowrap">⚖️ SI</span>' : '<span class="text-slate-500">NO</span>'}</td>
                 </tr>
@@ -1397,7 +1402,7 @@ async function consultarCuitDirecto() {
                     </div>
                     <div class="p-3 rounded-xl bg-slate-900/80 border border-white/10 col-span-2 md:col-span-1">
                         <div class="text-[10px] text-slate-400 uppercase font-bold">Deuda Bancaria</div>
-                        <div class="text-base font-black mt-1 font-mono-numbers text-sky-300">$${(resEj.deuda_total_miles || 0).toLocaleString()} mil</div>
+                        <div class="text-sm md:text-base font-black mt-1 font-mono-numbers text-sky-300">${formatearPesosDesdeMiles(resEj.deuda_total_miles)}</div>
                         <div class="text-[10px] text-slate-400">${deudores.cantidad_entidades || 0} bancos</div>
                     </div>
                 </div>
@@ -1763,7 +1768,7 @@ function renderizarTarjetasBanco(items) {
 
         const sitColor = maxSit === 1 ? "text-emerald-400" : (maxSit === 2 ? "text-amber-400" : "text-rose-400");
         const sitDet = maxSit === 1
-            ? `Normal en ${cantEnt} bancos ($${deudaMiles.toLocaleString('es-AR')} mil).`
+            ? `Normal en ${cantEnt} bancos (${formatearPesosDesdeMiles(deudaMiles)}).`
             : (maxSit === 2
                 ? `Seguimiento especial (Atraso máx: ${diasAtraso} días).`
                 : `Deudor irregular con alto riesgo o proceso judicial bancario.`);
