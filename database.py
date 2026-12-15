@@ -21,6 +21,10 @@ def _ahora_ar() -> str:
     return datetime.now(TZ_AR).strftime("%Y-%m-%d %H:%M:%S")
 
 
+def _hoy_ar() -> str:
+    return datetime.now(TZ_AR).strftime("%Y-%m-%d")
+
+
 def init_db():
     conn = get_connection()
     cursor = conn.cursor()
@@ -200,12 +204,21 @@ def guardar_auditoria(datos: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def listar_cheques(filtro_estado: Optional[str] = None, busqueda: Optional[str] = None, limite: int = 100) -> List[Dict[str, Any]]:
+def listar_cheques(
+    filtro_estado: Optional[str] = None,
+    busqueda: Optional[str] = None,
+    limite: int = 100,
+    fecha: Optional[str] = None,
+) -> List[Dict[str, Any]]:
     conn = get_connection()
     cursor = conn.cursor()
 
     query = "SELECT * FROM cheques_auditados WHERE 1=1"
-    params = []
+    params: List[Any] = []
+
+    if fecha and fecha.strip() and fecha.strip().upper() != "TODAS":
+        query += " AND substr(fecha_auditoria, 1, 10) = ?"
+        params.append(fecha.strip()[:10])
 
     if filtro_estado and filtro_estado != "TODOS":
         if filtro_estado in ["APROBADO", "OBSERVADO", "RECHAZADO"]:
@@ -307,39 +320,46 @@ def buscar_clientes(termino: str, limite: int = 15) -> List[Dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
-def obtener_metricas_dashboard() -> Dict[str, Any]:
+def obtener_metricas_dashboard(fecha: Optional[str] = None) -> Dict[str, Any]:
     conn = get_connection()
     cursor = conn.cursor()
 
-    cursor.execute("SELECT COUNT(*) as total, COALESCE(SUM(monto), 0.0) as monto_total FROM cheques_auditados")
+    fecha_filtro = (fecha or "").strip()[:10]
+    if not fecha_filtro:
+        fecha_filtro = _hoy_ar()
+
+    where_fecha = "substr(fecha_auditoria, 1, 10) = ?"
+    p = (fecha_filtro,)
+
+    cursor.execute(f"SELECT COUNT(*) as total, COALESCE(SUM(monto), 0.0) as monto_total FROM cheques_auditados WHERE {where_fecha}", p)
     row_total = cursor.fetchone()
     total_cheques = row_total["total"] or 0
     monto_total = float(row_total["monto_total"] or 0.0)
 
-    cursor.execute("SELECT COUNT(*) as cant, COALESCE(SUM(monto), 0.0) as monto FROM cheques_auditados WHERE resultado = 'APROBADO'")
+    cursor.execute(f"SELECT COUNT(*) as cant, COALESCE(SUM(monto), 0.0) as monto FROM cheques_auditados WHERE {where_fecha} AND resultado = 'APROBADO'", p)
     row_apr = cursor.fetchone()
     aprobados = row_apr["cant"] or 0
     monto_aprobados = float(row_apr["monto"] or 0.0)
 
-    cursor.execute("SELECT COUNT(*) as cant, COALESCE(SUM(monto), 0.0) as monto FROM cheques_auditados WHERE resultado = 'OBSERVADO'")
+    cursor.execute(f"SELECT COUNT(*) as cant, COALESCE(SUM(monto), 0.0) as monto FROM cheques_auditados WHERE {where_fecha} AND resultado = 'OBSERVADO'", p)
     row_obs = cursor.fetchone()
     observados = row_obs["cant"] or 0
     monto_observados = float(row_obs["monto"] or 0.0)
 
-    cursor.execute("SELECT COUNT(*) as cant, COALESCE(SUM(monto), 0.0) as monto FROM cheques_auditados WHERE resultado = 'RECHAZADO'")
+    cursor.execute(f"SELECT COUNT(*) as cant, COALESCE(SUM(monto), 0.0) as monto FROM cheques_auditados WHERE {where_fecha} AND resultado = 'RECHAZADO'", p)
     row_rec = cursor.fetchone()
     rechazados = row_rec["cant"] or 0
     monto_rechazados = float(row_rec["monto"] or 0.0)
 
-    cursor.execute("SELECT COUNT(*) as cant FROM cheques_auditados WHERE estado_presea = 'RECIBO_GENERADO'")
+    cursor.execute(f"SELECT COUNT(*) as cant FROM cheques_auditados WHERE {where_fecha} AND estado_presea = 'RECIBO_GENERADO'", p)
     row_recibos = cursor.fetchone()
     con_recibo_presea = row_recibos["cant"] or 0
 
-    cursor.execute("SELECT COUNT(*) as cant FROM cheques_auditados WHERE estado_presea = 'PENDIENTE' AND resultado = 'APROBADO'")
+    cursor.execute(f"SELECT COUNT(*) as cant FROM cheques_auditados WHERE {where_fecha} AND estado_presea = 'PENDIENTE' AND resultado = 'APROBADO'", p)
     row_pendientes = cursor.fetchone()
     pendientes_recibo = row_pendientes["cant"] or 0
 
-    cursor.execute("SELECT COUNT(*) as cant, COALESCE(SUM(monto), 0.0) as monto FROM cheques_auditados WHERE estado_investigacion = 'EN_INVESTIGACION'")
+    cursor.execute(f"SELECT COUNT(*) as cant, COALESCE(SUM(monto), 0.0) as monto FROM cheques_auditados WHERE {where_fecha} AND estado_investigacion = 'EN_INVESTIGACION'", p)
     row_inv = cursor.fetchone()
     en_investigacion = row_inv["cant"] or 0
     monto_en_investigacion = float(row_inv["monto"] or 0.0)
@@ -347,6 +367,7 @@ def obtener_metricas_dashboard() -> Dict[str, Any]:
     conn.close()
 
     return {
+        "fecha": fecha_filtro,
         "total_cheques": total_cheques,
         "monto_total": monto_total,
         "aprobados": aprobados,
@@ -446,27 +467,44 @@ def obtener_datos_exportacion_lote(lote_id: int) -> Optional[Dict[str, Any]]:
     }
 
 
-def listar_cheques_en_investigacion(estado_filtro: str = "EN_INVESTIGACION", limite: int = 200) -> List[Dict[str, Any]]:
+def listar_cheques_en_investigacion(
+    estado_filtro: str = "EN_INVESTIGACION",
+    limite: int = 200,
+    fecha: Optional[str] = None,
+) -> List[Dict[str, Any]]:
     conn = get_connection()
     cursor = conn.cursor()
+    fecha_clean = (fecha or "").strip()[:10]
+    tiene_fecha = bool(fecha_clean and fecha_clean.upper() != "TODAS")
+
     if estado_filtro == "TODOS":
-        cursor.execute("""
+        q = """
             SELECT c.*, l.filename as lote_filename, l.banco_origen as lote_banco
             FROM cheques_auditados c
             LEFT JOIN lotes_bancarios l ON l.id = c.lote_id
             WHERE c.estado_investigacion IN ('EN_INVESTIGACION', 'APROBADO_MANUAL', 'RECHAZADO_DEFINITIVO')
-            ORDER BY CASE WHEN c.estado_investigacion = 'EN_INVESTIGACION' THEN 0 ELSE 1 END, c.id DESC
-            LIMIT ?
-        """, (limite,))
+        """
+        params: List[Any] = []
+        if tiene_fecha:
+            q += " AND substr(c.fecha_auditoria, 1, 10) = ?"
+            params.append(fecha_clean)
+        q += " ORDER BY CASE WHEN c.estado_investigacion = 'EN_INVESTIGACION' THEN 0 ELSE 1 END, c.id DESC LIMIT ?"
+        params.append(limite)
+        cursor.execute(q, params)
     else:
-        cursor.execute("""
+        q = """
             SELECT c.*, l.filename as lote_filename, l.banco_origen as lote_banco
             FROM cheques_auditados c
             LEFT JOIN lotes_bancarios l ON l.id = c.lote_id
             WHERE c.estado_investigacion = ?
-            ORDER BY c.id DESC
-            LIMIT ?
-        """, (estado_filtro, limite))
+        """
+        params = [estado_filtro]
+        if tiene_fecha:
+            q += " AND substr(c.fecha_auditoria, 1, 10) = ?"
+            params.append(fecha_clean)
+        q += " ORDER BY c.id DESC LIMIT ?"
+        params.append(limite)
+        cursor.execute(q, params)
     rows = []
     for r in cursor.fetchall():
         d = dict(r)

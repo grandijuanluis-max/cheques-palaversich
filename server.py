@@ -930,10 +930,11 @@ async def exportar_csv_aprobados_lote(lote_id: int):
 
 @app.get("/api/investigacion")
 async def get_cheques_investigacion(
-    estado: str = Query("EN_INVESTIGACION", description="EN_INVESTIGACION | APROBADO_MANUAL | RECHAZADO_DEFINITIVO | TODOS")
+    estado: str = Query("EN_INVESTIGACION", description="EN_INVESTIGACION | APROBADO_MANUAL | RECHAZADO_DEFINITIVO | TODOS"),
+    fecha: Optional[str] = Query(None, description="Fecha del día YYYY-MM-DD"),
 ):
-    """Lista los cheques frenados (No Aprobados) para investigar en la app y resolver manualmente."""
-    return {"cheques": listar_cheques_en_investigacion(estado_filtro=estado, limite=200)}
+    """Lista los cheques frenados (No Aprobados) del día para investigar y resolver manualmente."""
+    return {"cheques": listar_cheques_en_investigacion(estado_filtro=estado, limite=200, fecha=fecha)}
 
 
 @app.post("/api/investigacion/{cheque_id}/resolver")
@@ -958,10 +959,11 @@ async def resolver_cheque_investigacion(cheque_id: int, req: ResolverInvestigaci
 async def get_cheques(
     estado: Optional[str] = Query("TODOS", description="Filtro por resultado o estado presea"),
     busqueda: Optional[str] = Query(None, description="Término de búsqueda"),
+    fecha: Optional[str] = Query(None, description="Fecha del día YYYY-MM-DD"),
     limite: int = Query(100, description="Cantidad máxima")
 ):
-    """Lista los cheques auditados guardados en la bandeja local."""
-    return {"cheques": listar_cheques(filtro_estado=estado, busqueda=busqueda, limite=limite)}
+    """Lista los cheques auditados del día para la bandeja Presea."""
+    return {"cheques": listar_cheques(filtro_estado=estado, busqueda=busqueda, limite=limite, fecha=fecha)}
 
 
 @app.get("/api/cheques/{cheque_id}")
@@ -986,9 +988,9 @@ async def marcar_recibo(cheque_id: int, req: ReciboPreseaRequest, request: Reque
 
 
 @app.get("/api/metricas")
-async def get_metricas():
-    """Métricas globales para el panel de control de tesorería."""
-    return obtener_metricas_dashboard()
+async def get_metricas(fecha: Optional[str] = Query(None, description="Fecha del día YYYY-MM-DD (default: hoy AR)")):
+    """Métricas diarias para el panel de control de tesorería (sin acumulado histórico)."""
+    return obtener_metricas_dashboard(fecha=fecha)
 
 
 @app.get("/api/clientes")
@@ -1000,9 +1002,9 @@ async def get_clientes(q: str = Query("", description="Búsqueda de clientes Pre
 
 
 @app.get("/api/exportar-csv")
-async def exportar_csv(estado: Optional[str] = "TODOS"):
-    """Exporta el historial de auditorías a CSV compatible con Microsoft Excel (UTF-8 con BOM)."""
-    cheques = listar_cheques(filtro_estado=estado, limite=5000)
+async def exportar_csv(estado: Optional[str] = "TODOS", fecha: Optional[str] = None):
+    """Exporta los cheques auditados del día a CSV compatible con Microsoft Excel (UTF-8 con BOM)."""
+    cheques = listar_cheques(filtro_estado=estado, limite=5000, fecha=fecha)
 
     output = io.StringIO()
     # Escribir BOM para que Excel en Windows y Mac reconozca acentos automáticamente
@@ -1054,11 +1056,28 @@ async def exportar_csv(estado: Optional[str] = "TODOS"):
 async def ver_certificado(uuid_code: str):
     """
     Genera un Certificado Oficial de Validación BCRA imprimible en PDF/A4
-    para adjuntar físicamente o digitalmente al Recibo de Cobranza en Presea ERP.
+    con el detalle real por entidad bancaria, cheques rechazados y cliente endosante.
     """
+    import html as html_lib
+
     ch = obtener_cheque_por_uuid(uuid_code)
     if not ch:
         return HTMLResponse("<h2>Certificado no encontrado</h2>", status_code=404)
+
+    def _esc(v: Any) -> str:
+        return html_lib.escape(str(v if v is not None else ""))
+
+    def _fmt_pesos(val: float) -> str:
+        return f"${val:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+    def _fmt_miles_a_pesos(miles: float) -> str:
+        return f"${(miles * 1000.0):,.0f}".replace(",", ".")
+
+    def _fmt_periodo(per: str) -> str:
+        s = str(per or "").strip()
+        if len(s) == 6 and s.isdigit():
+            return f"{s[4:6]}/{s[:4]}"
+        return s or "S/D"
 
     color_banner = "#10b981" if ch["resultado"] == "APROBADO" else ("#f59e0b" if ch["resultado"] == "OBSERVADO" else "#ef4444")
 
@@ -1068,48 +1087,166 @@ async def ver_certificado(uuid_code: str):
             det_dict = json.loads(det_dict)
         except Exception:
             det_dict = {}
+
     den_info = det_dict.get("denuncia_data") or {}
+    perfil = det_dict.get("perfil_cuit") or {}
+    deud_info = perfil.get("deudores") or {}
+    rech_info = perfil.get("rechazados") or {}
+
     est_den = den_info.get("estado_denuncia") or ("CONFIRMADA" if ch.get("esta_denunciado") else "SIN_DENUNCIAS")
     det_den_txt = den_info.get("detalles_texto") or ""
     if est_den == "CONFIRMADA" or ch.get("esta_denunciado"):
-        linea_denuncia = f"⛔ DENUNCIADO POR EXTRAVÍO/ROBO ({det_den_txt})" if det_den_txt else "⛔ DENUNCIADO POR EXTRAVÍO/ROBO"
+        linea_denuncia = f"⛔ DENUNCIADO POR EXTRAVÍO/ROBO ({_esc(det_den_txt)})" if det_den_txt else "⛔ DENUNCIADO POR EXTRAVÍO/ROBO"
     elif est_den == "VERIFICAR_SUCURSAL":
-        linea_denuncia = f"✅ Sin denuncia confirmada (nota informativa: en BCRA el N° {ch['numero_cheque']} registra denuncias homónimas en otras sucursales/cuentas: {det_den_txt})."
+        linea_denuncia = f"✅ Sin denuncia confirmada (nota informativa: en BCRA el N° {_esc(ch['numero_cheque'])} tiene homónimos en otras cuentas: {_esc(det_den_txt)})."
     elif est_den == "OTRA_CUENTA":
-        linea_denuncia = f"✅ Sin denuncias para esta sucursal/cuenta (en BCRA el N° {ch['numero_cheque']} solo está denunciado en otras cuentas: {det_den_txt})."
+        linea_denuncia = f"✅ Sin denuncias para esta sucursal/cuenta (homónimos solo en otras cuentas: {_esc(det_den_txt)})."
     else:
-        linea_denuncia = "✅ Sin denuncia de robo ni extravío."
+        linea_denuncia = "✅ Sin denuncia de robo ni extravío en BCRA."
 
+    # Datos de sucursal / cuenta si se informaron
+    suc_cons = den_info.get("sucursal_consultada")
+    cta_cons = den_info.get("cuenta_consultada")
+    extra_banco_sub = ""
+    if suc_cons is not None or cta_cons:
+        partes_sc = []
+        if suc_cons is not None:
+            partes_sc.append(f"Suc. {suc_cons}")
+        if cta_cons:
+            partes_sc.append(f"Cta. {cta_cons}")
+        extra_banco_sub = f" • {' / '.join(partes_sc)}"
+
+    # Resumen Central de Deudores con período y deuda real
+    periodo_bcra = _fmt_periodo(deud_info.get("periodo", ""))
+    entidades_bcra = deud_info.get("entidades") or []
+    deuda_miles = float(deud_info.get("total_deuda_miles", 0.0) or 0.0)
+    dias_atraso = int(deud_info.get("dias_atraso_max", 0) or 0)
+    resumen_deudores_extra = (
+        f" · Período BCRA: <strong>{_esc(periodo_bcra)}</strong>"
+        f" · {len(entidades_bcra)} entidad(es)"
+        f" · Deuda informada: <strong>{_fmt_miles_a_pesos(deuda_miles)}</strong>"
+        + (f" · Atraso máx.: {dias_atraso} días" if dias_atraso > 0 else "")
+    )
+
+    # Tabla real de entidades en Central de Deudores BCRA
+    tabla_deudores_html = ""
+    if entidades_bcra:
+        ents_ord = sorted(entidades_bcra, key=lambda x: (int(x.get("situacion") or 1), float(x.get("monto") or 0.0)), reverse=True)
+        filas_ent = []
+        for e in ents_ord[:15]:
+            sit_e = int(e.get("situacion") or 1)
+            sit_color = "#16a34a" if sit_e == 1 else ("#d97706" if sit_e == 2 else "#dc2626")
+            m_pesos = _fmt_miles_a_pesos(float(e.get("monto") or 0.0))
+            dias_e = int(e.get("diasAtrasoPago") or 0)
+            jud_txt = "SÍ" if e.get("procesoJud") else "No"
+            filas_ent.append(
+                f"<tr>"
+                f"<td style='padding:6px 8px; border-bottom:1px solid #e2e8f0;'>{_esc(e.get('entidad', 'S/D'))}</td>"
+                f"<td style='padding:6px 8px; border-bottom:1px solid #e2e8f0; text-align:center; font-weight:700; color:{sit_color};'>Sit. {sit_e}</td>"
+                f"<td style='padding:6px 8px; border-bottom:1px solid #e2e8f0; text-align:right; font-family:monospace;'>{m_pesos}</td>"
+                f"<td style='padding:6px 8px; border-bottom:1px solid #e2e8f0; text-align:center;'>{dias_e} d</td>"
+                f"<td style='padding:6px 8px; border-bottom:1px solid #e2e8f0; text-align:center;'>{jud_txt}</td>"
+                f"</tr>"
+            )
+        mas_ents = f"<div style='font-size:11px; color:#64748b; margin-top:4px;'>Mostrando 15 de {len(ents_ord)} entidades informadas por el BCRA.</div>" if len(ents_ord) > 15 else ""
+        tabla_deudores_html = f"""
+        <div style="margin-bottom: 18px;">
+            <h4 style="margin:0 0 8px 0; font-size:13px; text-transform:uppercase; color:#0f172a; letter-spacing:0.4px;">
+                Detalle Central de Deudores BCRA — Período {_esc(periodo_bcra)} (Total: {_fmt_miles_a_pesos(deuda_miles)})
+            </h4>
+            <table style="width:100%; border-collapse:collapse; font-size:12px; border:1px solid #e2e8f0;">
+                <thead>
+                    <tr style="background:#f8fafc; color:#475569; text-align:left;">
+                        <th style="padding:6px 8px; border-bottom:1px solid #cbd5e1;">Entidad Financiera</th>
+                        <th style="padding:6px 8px; border-bottom:1px solid #cbd5e1; text-align:center;">Situación</th>
+                        <th style="padding:6px 8px; border-bottom:1px solid #cbd5e1; text-align:right;">Deuda Informada</th>
+                        <th style="padding:6px 8px; border-bottom:1px solid #cbd5e1; text-align:center;">Atraso</th>
+                        <th style="padding:6px 8px; border-bottom:1px solid #cbd5e1; text-align:center;">Proc. Jud.</th>
+                    </tr>
+                </thead>
+                <tbody>{''.join(filas_ent)}</tbody>
+            </table>
+            {mas_ents}
+        </div>
+        """
+
+    # Tabla real de Cheques Rechazados en BCRA (solo si tiene)
+    cheques_rech_lista = rech_info.get("cheques") or []
+    tabla_rechazados_html = ""
+    if cheques_rech_lista:
+        filas_r = []
+        for r in cheques_rech_lista[:12]:
+            est_pago = f"Pagado ({_esc(r.get('fechaPago'))})" if r.get("pagado") else "<strong style='color:#dc2626;'>IMPAGO</strong>"
+            filas_r.append(
+                f"<tr>"
+                f"<td style='padding:5px 8px; border-bottom:1px solid #e2e8f0; font-family:monospace;'>{_esc(r.get('nroCheque', '—'))}</td>"
+                f"<td style='padding:5px 8px; border-bottom:1px solid #e2e8f0;'>{_esc(r.get('fechaRechazo', '—'))}</td>"
+                f"<td style='padding:5px 8px; border-bottom:1px solid #e2e8f0;'>{_esc(r.get('causal', '—'))}</td>"
+                f"<td style='padding:5px 8px; border-bottom:1px solid #e2e8f0; text-align:right; font-family:monospace;'>{_fmt_pesos(float(r.get('monto') or 0.0))}</td>"
+                f"<td style='padding:5px 8px; border-bottom:1px solid #e2e8f0; text-align:center;'>{est_pago}</td>"
+                f"</tr>"
+            )
+        mas_r = f"<div style='font-size:11px; color:#64748b; margin-top:4px;'>Mostrando 12 de {len(cheques_rech_lista)} cheques rechazados en el historial BCRA.</div>" if len(cheques_rech_lista) > 12 else ""
+        tabla_rechazados_html = f"""
+        <div style="margin-bottom: 18px;">
+            <h4 style="margin:0 0 8px 0; font-size:13px; text-transform:uppercase; color:#b91c1c; letter-spacing:0.4px;">
+                Detalle Cheques Rechazados en BCRA ({len(cheques_rech_lista)} registro/s)
+            </h4>
+            <table style="width:100%; border-collapse:collapse; font-size:12px; border:1px solid #fecaca;">
+                <thead>
+                    <tr style="background:#fef2f2; color:#991b1b; text-align:left;">
+                        <th style="padding:5px 8px; border-bottom:1px solid #fecaca;">N° Cheque</th>
+                        <th style="padding:5px 8px; border-bottom:1px solid #fecaca;">Fecha Rechazo</th>
+                        <th style="padding:5px 8px; border-bottom:1px solid #fecaca;">Causal</th>
+                        <th style="padding:5px 8px; border-bottom:1px solid #fecaca; text-align:right;">Monto</th>
+                        <th style="padding:5px 8px; border-bottom:1px solid #fecaca; text-align:center;">Estado</th>
+                    </tr>
+                </thead>
+                <tbody>{''.join(filas_r)}</tbody>
+            </table>
+            {mas_r}
+        </div>
+        """
+
+    # Cliente / Endosante (BCRA)
     end_info = det_dict.get("endosante_bcra") or None
     linea_endosante_html = ""
-    cuit_cli_sub = f"CUIT: {end_info['cuit']} • " if end_info else (f"CUIT: {ch['cuit_endosante']} • " if ch.get("cuit_endosante") else "")
+    cuit_cli_sub = f"CUIT: {_esc(end_info['cuit'])} • " if end_info else (f"CUIT: {_esc(ch['cuit_endosante'])} • " if ch.get("cuit_endosante") else "")
     if end_info:
         e_ico = "⚠️" if end_info.get("alerta") else "✅"
         linea_endosante_html = (
-            f"<li><strong>Cliente / Endosante (BCRA — {end_info.get('denominacion', '')} / CUIT {end_info.get('cuit', '')}):</strong> "
+            f"<li><strong>Cliente / Endosante (BCRA — {_esc(end_info.get('denominacion', ''))} / CUIT {_esc(end_info.get('cuit', ''))}):</strong> "
             f"{e_ico} Situación {end_info.get('max_situacion', 1)} • "
             f"{end_info.get('total_embargos_juicios', 0)} juicio(s)/embargo(s) • "
             f"{end_info.get('total_rechazados', 0)} cheques rechazados ({end_info.get('total_impagos', 0)} impagos).</li>"
         )
+
+    obs_txt = (ch.get("observaciones") or "").strip()
+    obs_html = (
+        f"<div style='margin-bottom:16px; padding:10px 14px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; font-size:12.5px;'>"
+        f"<strong>Observaciones / Comprobante:</strong> {_esc(obs_txt)}</div>"
+        if obs_txt and obs_txt != "Auditoría en lote masivo"
+        else ""
+    )
 
     html = f"""
     <!DOCTYPE html>
     <html lang="es">
     <head>
         <meta charset="UTF-8">
-        <title>Certificado de Control BCRA — Cheque #{ch['numero_cheque']}</title>
+        <title>Certificado de Control BCRA — Cheque #{_esc(ch['numero_cheque'])}</title>
         <style>
-            body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; margin: 40px; color: #1e293b; background: #fff; }}
-            .cert-box {{ border: 2px solid #cbd5e1; border-radius: 12px; padding: 30px; max-width: 800px; margin: 0 auto; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }}
-            .header {{ display: flex; justify-content: space-between; border-bottom: 2px solid #e2e8f0; padding-bottom: 20px; }}
-            .banner {{ background: {color_banner}; color: white; padding: 12px 20px; border-radius: 8px; text-align: center; font-size: 20px; font-weight: bold; margin: 25px 0; }}
-            .grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 25px; }}
-            .item {{ background: #f8fafc; border: 1px solid #e2e8f0; padding: 14px; border-radius: 8px; }}
-            .label {{ font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 600; letter-spacing: 0.5px; }}
-            .value {{ font-size: 16px; font-weight: 600; color: #0f172a; margin-top: 4px; }}
-            .footer {{ border-top: 1px solid #e2e8f0; padding-top: 20px; font-size: 12px; color: #64748b; display: flex; justify-content: space-between; align-items: center; }}
+            body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; margin: 28px; color: #1e293b; background: #fff; }}
+            .cert-box {{ border: 2px solid #cbd5e1; border-radius: 12px; padding: 26px; max-width: 820px; margin: 0 auto; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }}
+            .header {{ display: flex; justify-content: space-between; border-bottom: 2px solid #e2e8f0; padding-bottom: 16px; }}
+            .banner {{ background: {color_banner}; color: white; padding: 11px 18px; border-radius: 8px; text-align: center; font-size: 19px; font-weight: bold; margin: 18px 0; }}
+            .grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 18px; }}
+            .item {{ background: #f8fafc; border: 1px solid #e2e8f0; padding: 12px 14px; border-radius: 8px; }}
+            .label {{ font-size: 10.5px; text-transform: uppercase; color: #64748b; font-weight: 600; letter-spacing: 0.5px; }}
+            .value {{ font-size: 15px; font-weight: 600; color: #0f172a; margin-top: 4px; }}
+            .footer {{ border-top: 1px solid #e2e8f0; padding-top: 16px; font-size: 12px; color: #64748b; display: flex; justify-content: space-between; align-items: center; }}
             .print-btn {{ background: #0f172a; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 600; }}
-            @media print {{ .no-print {{ display: none; }} body {{ margin: 0; }} .cert-box {{ border: 1px solid #000; box-shadow: none; }} }}
+            @media print {{ .no-print {{ display: none; }} body {{ margin: 0; }} .cert-box {{ border: 1px solid #000; box-shadow: none; padding: 18px; }} }}
         </style>
     </head>
     <body>
@@ -1121,60 +1258,64 @@ async def ver_certificado(uuid_code: str):
                     <p style="margin:2px 0 0 0; color:#64748b; font-size:11.5px;">CUIT 30-52352296-1 • Álvarez Condarco 612, Pergamino, Buenos Aires</p>
                 </div>
                 <div style="text-align: right;">
-                    <div style="font-family: monospace; font-size: 16px; font-weight: bold; color: #0f172a;">ID: {ch['uuid']}</div>
-                    <div style="font-size: 12px; color: #64748b;">Fecha: {ch['fecha_auditoria']}</div>
+                    <div style="font-family: monospace; font-size: 16px; font-weight: bold; color: #0f172a;">ID: {_esc(ch['uuid'])}</div>
+                    <div style="font-size: 12px; color: #64748b;">Fecha (AR): {_esc(ch['fecha_auditoria'])}</div>
                 </div>
             </div>
 
             <div class="banner">
-                DICTAMEN BCRA: {ch['resultado']} (RIESGO {ch['nivel_riesgo']})
+                DICTAMEN BCRA: {_esc(ch['resultado'])} (RIESGO {_esc(ch['nivel_riesgo'])})
             </div>
 
-            <div style="background: {'#fef2f2' if ch['resultado'] == 'RECHAZADO' else ('#fffbeb' if ch['resultado'] == 'OBSERVADO' else '#f0fdf4')}; border: 2px solid {color_banner}; padding: 16px; border-radius: 8px; margin-bottom: 20px;">
+            <div style="background: {'#fef2f2' if ch['resultado'] == 'RECHAZADO' else ('#fffbeb' if ch['resultado'] == 'OBSERVADO' else '#f0fdf4')}; border: 2px solid {color_banner}; padding: 14px; border-radius: 8px; margin-bottom: 16px;">
                 <div style="font-size: 11px; font-weight: bold; color: {color_banner}; text-transform: uppercase; margin-bottom: 4px;">DIAGNÓSTICO EJECUTIVO PARA PRESEA:</div>
-                <div style="font-size: 15px; font-weight: bold; color: #0f172a; line-height: 1.4;">
-                    {ch.get('frase_diagnostico') or 'Cheque verificado contra el Banco Central.'}
+                <div style="font-size: 14.5px; font-weight: bold; color: #0f172a; line-height: 1.4;">
+                    {_esc(ch.get('frase_diagnostico') or 'Cheque verificado contra el Banco Central.')}
                 </div>
             </div>
 
             <div class="grid">
                 <div class="item">
                     <div class="label">Librador / Firmante (BCRA)</div>
-                    <div class="value">{ch['denominacion']}</div>
-                    <div style="font-size: 13px; color: #475569; margin-top:2px;">CUIT: {ch['cuit']}</div>
+                    <div class="value">{_esc(ch['denominacion'])}</div>
+                    <div style="font-size: 12.5px; color: #475569; margin-top:2px;">CUIT: {_esc(ch['cuit'])}</div>
                 </div>
                 <div class="item">
                     <div class="label">Cliente Asociado en Presea</div>
-                    <div class="value">{ch['cliente_presea'] or 'Venta / Cobranza General'}</div>
-                    <div style="font-size: 13px; color: #475569; margin-top:2px;">{cuit_cli_sub}Recibo Presea: {ch['nro_recibo_presea'] or 'Pendiente de emisión'}</div>
+                    <div class="value">{_esc(ch['cliente_presea'] or 'Venta / Cobranza General')}</div>
+                    <div style="font-size: 12.5px; color: #475569; margin-top:2px;">{cuit_cli_sub}Recibo Presea: {_esc(ch['nro_recibo_presea'] or 'Pendiente de emisión')}</div>
                 </div>
                 <div class="item">
                     <div class="label">Entidad Bancaria</div>
-                    <div class="value">{ch['nombre_banco']}</div>
-                    <div style="font-size: 13px; color: #475569; margin-top:2px;">Código Entidad: {ch['codigo_entidad']}</div>
+                    <div class="value">{_esc(ch['nombre_banco'])}</div>
+                    <div style="font-size: 12.5px; color: #475569; margin-top:2px;">Código Entidad: {_esc(ch['codigo_entidad'])}{_esc(extra_banco_sub)}</div>
                 </div>
                 <div class="item">
-                    <div class="label">Cheque & Importe</div>
-                    <div class="value">N° {ch['numero_cheque']} — ${ch['monto']:,.2f}</div>
-                    <div style="font-size: 13px; color: #475569; margin-top:2px;">Vto / Pago: {ch['fecha_vto'] or 'Cheque al día'}</div>
+                    <div class="label">Cheque &amp; Importe</div>
+                    <div class="value">N° {_esc(ch['numero_cheque'])} — {_fmt_pesos(float(ch['monto'] or 0.0))}</div>
+                    <div style="font-size: 12.5px; color: #475569; margin-top:2px;">Vto / Pago: {_esc(ch['fecha_vto'] or 'Cheque al día')}</div>
                 </div>
             </div>
 
-            <div style="background: #f1f5f9; border-left: 4px solid {color_banner}; padding: 15px; border-radius: 0 8px 8px 0; margin-bottom: 25px;">
-                <h4 style="margin:0 0 8px 0; color:#0f172a;">Resumen de Consulta Oficial Banco Central:</h4>
-                <ul style="margin:0; padding-left: 20px; font-size: 14px; line-height: 1.6; color:#334155;">
+            <div style="background: #f1f5f9; border-left: 4px solid {color_banner}; padding: 13px 15px; border-radius: 0 8px 8px 0; margin-bottom: 18px;">
+                <h4 style="margin:0 0 8px 0; color:#0f172a; font-size:14px;">Resumen de Consulta Oficial Banco Central:</h4>
+                <ul style="margin:0; padding-left: 18px; font-size: 13px; line-height: 1.6; color:#334155;">
                     <li><strong>Denuncia de Cheque:</strong> {linea_denuncia}</li>
                     <li><strong>Juicios y Embargos:</strong> {ch.get('total_embargos_juicios') or 0} embargo(s) o cobro(s) judiciales bancarios.</li>
-                    <li><strong>Central de Deudores BCRA:</strong> Calificación máxima: Situación {ch['max_situacion']}.</li>
-                    <li><strong>Registro de Cheques Rechazados:</strong> {ch.get('total_rechazados') or 0} cheques rechazados en total ({ch['total_impagos']} impagos por ${ch['monto_impagos']:,.2f}).</li>
+                    <li><strong>Central de Deudores BCRA:</strong> Calificación máxima: <strong>Situación {ch['max_situacion']}</strong>{resumen_deudores_extra}.</li>
+                    <li><strong>Registro de Cheques Rechazados:</strong> {ch.get('total_rechazados') or 0} cheques rechazados en total ({ch['total_impagos']} impagos por {_fmt_pesos(float(ch['monto_impagos'] or 0.0))}).</li>
                     {linea_endosante_html}
                 </ul>
             </div>
 
+            {tabla_deudores_html}
+            {tabla_rechazados_html}
+            {obs_html}
+
             <div class="footer">
                 <div>
-                    <div>Auditor: <strong>{ch['usuario_auditor']}</strong></div>
-                    <div style="font-size: 11px; margin-top:2px;">Validado en tiempo real con api.bcra.gob.ar</div>
+                    <div>Auditor: <strong>{_esc(ch['usuario_auditor'])}</strong></div>
+                    <div style="font-size: 11px; margin-top:2px;">Validado en tiempo real con api.bcra.gob.ar • Período BCRA {_esc(periodo_bcra)}</div>
                 </div>
                 <div class="no-print">
                     <button class="print-btn" onclick="window.print()">🖨️ Imprimir / Guardar PDF</button>

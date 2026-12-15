@@ -94,6 +94,7 @@ async function entrarALaApp(usuario) {
 
     if (!APP_DATOS_INICIALIZADOS) {
         APP_DATOS_INICIALIZADOS = true;
+        inicializarFechaDiaUI();
         await cargarBancos();
         await cargarClientesPresea();
     }
@@ -1152,6 +1153,7 @@ async function cargarBandeja() {
     const params = new URLSearchParams();
     if (estado) params.append("estado", estado);
     if (busqueda) params.append("busqueda", busqueda);
+    params.append("fecha", obtenerFechaDiaActiva());
 
     try {
         const resp = await fetch(`/api/cheques?${params.toString()}`);
@@ -1532,9 +1534,92 @@ async function consultarCuitDirecto() {
 //  MÉTRICAS DEL DASHBOARD
 // ==============================================================================
 
+// ==============================================================================
+//  SELECTOR DE FECHA DIARIA (SIN ACUMULADO HISTÓRICO)
+// ==============================================================================
+
+let FECHA_DIA_ACTIVO = "";
+
+function obtenerHoyArgentinaISO() {
+    const now = new Date();
+    const ar = new Date(now.getTime() - 3 * 3600 * 1000);
+    const y = ar.getUTCFullYear();
+    const m = String(ar.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(ar.getUTCDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+}
+
+function obtenerFechaDiaActiva() {
+    if (!FECHA_DIA_ACTIVO) {
+        FECHA_DIA_ACTIVO = obtenerHoyArgentinaISO();
+    }
+    return FECHA_DIA_ACTIVO;
+}
+
+function actualizarEtiquetaFechaUI() {
+    const f = obtenerFechaDiaActiva();
+    const hoy = obtenerHoyArgentinaISO();
+    const inp = document.getElementById("filtro-fecha-dia");
+    if (inp && inp.value !== f) inp.value = f;
+
+    const lbl = document.getElementById("label-fecha-activa");
+    if (lbl) {
+        const [y, m, d] = f.split("-");
+        const fmt = `${d}/${m}/${y}`;
+        lbl.textContent = f === hoy ? `Hoy · ${fmt}` : fmt;
+    }
+
+    const expBtn = document.getElementById("btn-exportar-excel-header");
+    if (expBtn) {
+        expBtn.setAttribute("href", `/api/exportar-csv?fecha=${encodeURIComponent(f)}`);
+    }
+}
+
+function inicializarFechaDiaUI() {
+    FECHA_DIA_ACTIVO = obtenerHoyArgentinaISO();
+    actualizarEtiquetaFechaUI();
+}
+
+async function refrescarVistasPorDia() {
+    actualizarEtiquetaFechaUI();
+    await actualizarMetricas();
+    const tabBandeja = document.getElementById("tab-bandeja");
+    if (tabBandeja && !tabBandeja.classList.contains("hidden")) {
+        cargarBandeja();
+    }
+    const tabInv = document.getElementById("tab-investigacion");
+    if (tabInv && !tabInv.classList.contains("hidden")) {
+        cargarInvestigacion();
+    }
+}
+
+function cambiarFechaDia(nuevaFecha) {
+    if (!nuevaFecha) return;
+    FECHA_DIA_ACTIVO = nuevaFecha.slice(0, 10);
+    refrescarVistasPorDia();
+}
+
+function moverFechaDia(deltaDias) {
+    const base = obtenerFechaDiaActiva();
+    const [y, m, d] = base.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + deltaDias));
+    const yy = dt.getUTCFullYear();
+    const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+    const dd = String(dt.getUTCDate()).padStart(2, "0");
+    FECHA_DIA_ACTIVO = `${yy}-${mm}-${dd}`;
+    refrescarVistasPorDia();
+}
+
+function irAHoyDia() {
+    FECHA_DIA_ACTIVO = obtenerHoyArgentinaISO();
+    refrescarVistasPorDia();
+}
+
 async function actualizarMetricas() {
     try {
-        const resp = await fetch("/api/metricas");
+        const fecha = obtenerFechaDiaActiva();
+        actualizarEtiquetaFechaUI();
+        const resp = await fetch(`/api/metricas?fecha=${encodeURIComponent(fecha)}`);
         const data = await resp.json();
 
         document.getElementById("stat-total").textContent = data.total_cheques || 0;
@@ -2247,7 +2332,8 @@ async function cargarInvestigacion() {
     container.innerHTML = `<div class="p-6 text-center text-slate-400 text-xs">⏳ Cargando cheques en investigación...</div>`;
 
     try {
-        const resp = await fetch(`/api/investigacion?estado=${encodeURIComponent(estado)}`);
+        const fecha = obtenerFechaDiaActiva();
+        const resp = await fetch(`/api/investigacion?estado=${encodeURIComponent(estado)}&fecha=${encodeURIComponent(fecha)}`);
         const data = await resp.json();
         const cheques = data.cheques || [];
 
