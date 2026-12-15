@@ -10,8 +10,11 @@ Provee consultas en tiempo real de:
 import logging
 import re
 import time
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 import httpx
+
+TZ_AR = timezone(timedelta(hours=-3))
 
 logger = logging.getLogger("bcra_service")
 
@@ -627,7 +630,7 @@ class BCRAService:
             "denominacion": denominacion,
             "deudores": deudores,
             "rechazados": rechazados,
-            "consultado_el": time.strftime("%Y-%m-%d %H:%M:%S")
+            "consultado_el": datetime.now(TZ_AR).strftime("%Y-%m-%d %H:%M:%S")
         }
 
         if consolidado["exito"]:

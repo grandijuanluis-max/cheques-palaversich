@@ -9,9 +9,16 @@ import json
 import os
 import time
 import uuid
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from db_compat import DB_PATH, get_connection, get_table_columns, is_postgres
+
+TZ_AR = timezone(timedelta(hours=-3))
+
+
+def _ahora_ar() -> str:
+    return datetime.now(TZ_AR).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def init_db():
@@ -134,7 +141,7 @@ def guardar_auditoria(datos: Dict[str, Any]) -> Dict[str, Any]:
     conn = get_connection()
     cursor = conn.cursor()
     audit_uuid = str(uuid.uuid4())[:8].upper()
-    fecha_ahora = time.strftime("%Y-%m-%d %H:%M:%S")
+    fecha_ahora = _ahora_ar()
 
     resultado_val = datos.get("resultado", "PENDIENTE")
     estado_inv = datos.get("estado_investigacion")
@@ -268,7 +275,7 @@ def obtener_cheque_por_uuid(uuid_code: str) -> Optional[Dict[str, Any]]:
 def actualizar_recibo_presea(cheque_id: int, nro_recibo: str, usuario: str = "Tesorería") -> bool:
     conn = get_connection()
     cursor = conn.cursor()
-    fecha_ahora = time.strftime("%Y-%m-%d %H:%M:%S")
+    fecha_ahora = _ahora_ar()
     cursor.execute("""
         UPDATE cheques_auditados 
         SET estado_presea = 'RECIBO_GENERADO',
@@ -364,7 +371,7 @@ def crear_lote_bancario(
     conn = get_connection()
     cursor = conn.cursor()
     lote_uuid = str(uuid.uuid4())[:8].upper()
-    fecha_ahora = time.strftime("%Y-%m-%d %H:%M:%S")
+    fecha_ahora = _ahora_ar()
     cursor.execute("""
         INSERT INTO lotes_bancarios (lote_uuid, fecha_creacion, filename, banco_origen, delimiter, header_rows_json)
         VALUES (?, ?, ?, ?, ?, ?)
@@ -490,7 +497,7 @@ def resolver_investigacion_cheque(
 
     conn = get_connection()
     cursor = conn.cursor()
-    fecha_ahora = time.strftime("%Y-%m-%d %H:%M:%S")
+    fecha_ahora = _ahora_ar()
 
     if decision == "APROBADO_MANUAL":
         cursor.execute("""

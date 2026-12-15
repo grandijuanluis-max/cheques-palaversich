@@ -12,9 +12,16 @@ import json
 import os
 import secrets
 import time
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from db_compat import get_connection, get_table_columns, is_postgres
+
+TZ_AR = timezone(timedelta(hours=-3))
+
+
+def _ahora_ar() -> str:
+    return datetime.now(TZ_AR).strftime("%Y-%m-%d %H:%M:%S")
 
 SESSION_TTL_SECONDS = 12 * 3600  # 12 horas
 COOKIE_NAME = "cheques_session"
@@ -113,7 +120,7 @@ def init_auth_db():
     # Crear usuarios iniciales si la tabla está vacía
     cursor.execute("SELECT COUNT(*) as cnt FROM usuarios")
     if cursor.fetchone()["cnt"] == 0:
-        ahora = time.strftime("%Y-%m-%d %H:%M:%S")
+        ahora = _ahora_ar()
         admin_pw = (os.getenv("ADMIN_INITIAL_PASSWORD") or "Palaversich2026").strip()
         tes_pw = (os.getenv("TESORERIA_INITIAL_PASSWORD") or "Cheques2026").strip()
         cursor.execute("""
@@ -154,7 +161,7 @@ def autenticar_usuario(username: str, password: str) -> Optional[Dict[str, Any]]
     token = secrets.token_urlsafe(32)
     ahora_ts = time.time()
     expira_ts = ahora_ts + SESSION_TTL_SECONDS
-    ahora_str = time.strftime("%Y-%m-%d %H:%M:%S")
+    ahora_str = _ahora_ar()
 
     cursor.execute("DELETE FROM sesiones WHERE expira_el < ?", (ahora_ts,))
     cursor.execute(
@@ -265,7 +272,7 @@ def crear_usuario(
         conn.close()
         raise ValueError(f"El usuario '{uname}' ya existe.")
 
-    ahora = time.strftime("%Y-%m-%d %H:%M:%S")
+    ahora = _ahora_ar()
     cursor.execute("""
         INSERT INTO usuarios (username, nombre_completo, rol, password_hash, permisos_json, activo, creado_el)
         VALUES (?, ?, ?, ?, ?, 1, ?)

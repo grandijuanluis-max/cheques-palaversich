@@ -877,9 +877,9 @@ function mostrarResultadoAuditoria(data) {
             ? `Denuncia confirmada en BCRA: ${detTxt}.`
             : "Registra denuncia por robo/extravío/orden de no pagar.";
     } else if (estDen === "VERIFICAR_SUCURSAL") {
-        denStatus.textContent = "⚠️ Verificar Suc./Cta.";
-        denStatus.className = "text-base font-bold mt-2 text-amber-400";
-        denDet.textContent = `Homónimo en BCRA solo en: ${detTxt}. Si es de otra sucursal/cuenta, NO está denunciado (cargá Sucursal/Cuenta para confirmar).`;
+        denStatus.textContent = "✓ Sin Denuncia Confirmada";
+        denStatus.className = "text-base font-bold mt-2 text-emerald-400";
+        denDet.textContent = `Sin CMC7/Sucursal para cruce; en BCRA el N° tiene homónimos en otras cuentas (${detTxt}). Si es cheque físico de papel, verificar que no sea de esas sucursales.`;
     } else if (estDen === "OTRA_CUENTA") {
         denStatus.textContent = "✓ Sin Denuncias";
         denStatus.className = "text-base font-bold mt-2 text-emerald-400";
@@ -1833,9 +1833,9 @@ function renderizarTarjetasBanco(items) {
             denTxt = "⛔ DENUNCIADO";
             denDet = detDenItem ? `Confirmado en BCRA: ${detDenItem}.` : "Registra denuncia por robo/extravío/orden de no pagar.";
         } else if (estDenItem === "VERIFICAR_SUCURSAL") {
-            denColor = "text-amber-400";
-            denTxt = "⚠️ Verificar Suc./Cta.";
-            denDet = `Homónimo en BCRA solo en: ${detDenItem}. Verificar si coincide con la sucursal/cuenta del cheque.`;
+            denColor = "text-emerald-400";
+            denTxt = "✓ Sin Denuncia Confirmada";
+            denDet = `Sin CMC7/Sucursal; en BCRA existen homónimos en otras cuentas (${detDenItem}).`;
         } else if (estDenItem === "OTRA_CUENTA") {
             denColor = "text-emerald-400";
             denTxt = "✓ Sin Denuncias";

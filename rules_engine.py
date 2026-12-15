@@ -47,9 +47,11 @@ class RulesEngine:
                 f"⛔ CHEQUE DENUNCIADO CONFIRMADO: Coincide con denuncia policial/bancaria vigente en BCRA ({causales_txt})."
             )
         elif estado_denuncia == "VERIFICAR_SUCURSAL":
-            motivos_observacion.append(
-                f"⚠️ VERIFICAR SUCURSAL/CUENTA: El N° {numero_cheque} figura denunciado en este banco SOLO para: {detalles_texto}. "
-                f"Si el cheque es de OTRA sucursal o cuenta (o ECHEQ de otra cuenta), NO está denunciado. Ingresá Sucursal/Cuenta o CMC7 para confirmar."
+            # Sin sucursal/cuenta (o ECHEQ sin CMC7): no bloquear ni observar un cliente sano
+            # por números homónimos denunciados en otras cuentas del mismo banco.
+            puntos_favorables.append(
+                f"ℹ️ Sin denuncia confirmada para este cheque (el N° {numero_cheque} figura denunciado en otras cuentas del banco: {detalles_texto}; "
+                f"si es cheque físico de papel, verificar que no pertenezca a esas sucursales o cargar Sucursal/CMC7)."
             )
         elif estado_denuncia == "OTRA_CUENTA":
             puntos_favorables.append(
@@ -224,10 +226,6 @@ class RulesEngine:
         if esta_denunciado:
             extra_den = f" ({denuncia_detalles_texto})" if denuncia_detalles_texto else ""
             partes.append(f"FIGURA DENUNCIADO POR ROBO O EXTRAVÍO EN EL BANCO CENTRAL{extra_den}")
-        elif estado_denuncia == "VERIFICAR_SUCURSAL":
-            partes.append(
-                f"su situación crediticia está bien, pero el N° {numero_cheque} tiene denuncias en otras sucursales/cuentas de este banco ({denuncia_detalles_texto}) — verificar sucursal/cuenta del cheque"
-            )
 
         # Embargos / Juicios
         if total_embargos_juicios > 0:

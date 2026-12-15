@@ -1074,7 +1074,7 @@ async def ver_certificado(uuid_code: str):
     if est_den == "CONFIRMADA" or ch.get("esta_denunciado"):
         linea_denuncia = f"⛔ DENUNCIADO POR EXTRAVÍO/ROBO ({det_den_txt})" if det_den_txt else "⛔ DENUNCIADO POR EXTRAVÍO/ROBO"
     elif est_den == "VERIFICAR_SUCURSAL":
-        linea_denuncia = f"⚠️ VERIFICAR SUCURSAL/CUENTA — El N° {ch['numero_cheque']} figura denunciado en este banco SOLO en: {det_den_txt}. Si este cheque es de otra sucursal/cuenta, NO está denunciado."
+        linea_denuncia = f"✅ Sin denuncia confirmada (nota informativa: en BCRA el N° {ch['numero_cheque']} registra denuncias homónimas en otras sucursales/cuentas: {det_den_txt})."
     elif est_den == "OTRA_CUENTA":
         linea_denuncia = f"✅ Sin denuncias para esta sucursal/cuenta (en BCRA el N° {ch['numero_cheque']} solo está denunciado en otras cuentas: {det_den_txt})."
     else:
