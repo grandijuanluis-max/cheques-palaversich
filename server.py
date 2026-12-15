@@ -39,6 +39,8 @@ from bank_importer import (
 from bcra_service import BCRAService, validar_cuit
 from database import (
     actualizar_recibo_presea,
+    borrar_cheque_por_id,
+    borrar_cheques,
     buscar_clientes,
     crear_lote_bancario,
     guardar_auditoria,
@@ -985,6 +987,32 @@ async def get_cheques(
             fecha_hasta=fecha_hasta,
         )
     }
+
+
+@app.delete("/api/cheques")
+async def delete_cheques(
+    fecha: Optional[str] = Query(None, description="Fecha YYYY-MM-DD o TODAS"),
+    fecha_desde: Optional[str] = Query(None, description="Inicio de rango YYYY-MM-DD"),
+    fecha_hasta: Optional[str] = Query(None, description="Fin de rango YYYY-MM-DD"),
+    todos: bool = Query(False, description="Si true, borra TODO el historial de cheques y lotes"),
+):
+    """Elimina todos los cheques (o los del período seleccionado) para evitar duplicados al re-auditar lotes."""
+    eliminados = borrar_cheques(
+        fecha=fecha,
+        fecha_desde=fecha_desde,
+        fecha_hasta=fecha_hasta,
+        todos=todos,
+    )
+    return {"exito": True, "eliminados": eliminados}
+
+
+@app.delete("/api/cheques/{cheque_id}")
+async def delete_cheque_individual(cheque_id: int):
+    """Elimina un cheque auditado puntual por ID."""
+    ok = borrar_cheque_por_id(cheque_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Cheque no encontrado.")
+    return {"exito": True, "id": cheque_id}
 
 
 @app.get("/api/cheques/{cheque_id}")

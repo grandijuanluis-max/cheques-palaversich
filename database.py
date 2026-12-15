@@ -354,6 +354,53 @@ def buscar_clientes(termino: str, limite: int = 15) -> List[Dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
+def borrar_cheques(
+    fecha: Optional[str] = None,
+    fecha_desde: Optional[str] = None,
+    fecha_hasta: Optional[str] = None,
+    todos: bool = False,
+) -> int:
+    """Elimina cheques auditados (todos o filtrados por fecha/rango) y limpia lotes vacíos."""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    if todos or (fecha and fecha.strip().upper() in ("TODAS", "ALL", "TODOS")):
+        cursor.execute("DELETE FROM cheques_auditados")
+        eliminados = cursor.rowcount if cursor.rowcount and cursor.rowcount > 0 else 0
+        cursor.execute("DELETE FROM lotes_bancarios")
+    else:
+        f_sql, f_params = _armar_filtro_fecha("fecha_auditoria", fecha, fecha_desde, fecha_hasta, default_hoy=True)
+        if f_sql:
+            cursor.execute(f"DELETE FROM cheques_auditados WHERE {f_sql}", tuple(f_params))
+        else:
+            cursor.execute("DELETE FROM cheques_auditados")
+        eliminados = cursor.rowcount if cursor.rowcount and cursor.rowcount > 0 else 0
+        # Limpiar lotes que quedaron sin cheques asociados
+        cursor.execute("""
+            DELETE FROM lotes_bancarios
+            WHERE id NOT IN (SELECT DISTINCT lote_id FROM cheques_auditados WHERE lote_id IS NOT NULL)
+        """)
+
+    conn.commit()
+    conn.close()
+    return eliminados
+
+
+def borrar_cheque_por_id(cheque_id: int) -> bool:
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM cheques_auditados WHERE id = ?", (cheque_id,))
+    ok = cursor.rowcount > 0
+    if ok:
+        cursor.execute("""
+            DELETE FROM lotes_bancarios
+            WHERE id NOT IN (SELECT DISTINCT lote_id FROM cheques_auditados WHERE lote_id IS NOT NULL)
+        """)
+    conn.commit()
+    conn.close()
+    return ok
+
+
 def obtener_metricas_dashboard(
     fecha: Optional[str] = None,
     fecha_desde: Optional[str] = None,

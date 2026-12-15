@@ -1260,6 +1260,9 @@ function renderizarBandeja(cheques) {
                             + Recibo
                         </button>
                     ` : ''}
+                    <button onclick="borrarChequeIndividual(${ch.id}, '${ch.numero_cheque}')" class="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 hover:text-rose-200" title="Borrar este cheque">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
                 </div>
             </td>
         `;
@@ -1766,6 +1769,57 @@ function moverFechaDia(deltaDias) {
 
 function irAHoyDia() {
     aplicarPresetFecha("HOY");
+}
+
+function abrirModalBorrarCheques() {
+    const lbl = document.getElementById("modal-borrar-periodo-lbl");
+    const activeLbl = document.getElementById("label-fecha-activa");
+    if (lbl && activeLbl) lbl.textContent = activeLbl.textContent || "Hoy";
+    const modal = document.getElementById("modal-borrar-cheques");
+    if (modal) modal.classList.remove("hidden");
+    lucide.createIcons();
+}
+
+function cerrarModalBorrarCheques() {
+    const modal = document.getElementById("modal-borrar-cheques");
+    if (modal) modal.classList.add("hidden");
+}
+
+async function ejecutarBorradoCheques(borrarTodos) {
+    try {
+        const params = new URLSearchParams();
+        if (borrarTodos) {
+            params.append("todos", "true");
+        } else {
+            agregarParamsFecha(params);
+        }
+        const resp = await fetch(`/api/cheques?${params.toString()}`, { method: "DELETE" });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || "No se pudieron borrar los cheques");
+
+        cerrarModalBorrarCheques();
+        await actualizarMetricas();
+        cargarBandeja();
+        cargarInvestigacion();
+        if (typeof cargarLotesBancarios === "function") cargarLotesBancarios();
+        alert(`✅ Listo: se borraron ${data.eliminados || 0} cheque(s).`);
+    } catch (err) {
+        alert(`Error borrando cheques: ${err.message}`);
+    }
+}
+
+async function borrarChequeIndividual(chequeId, nroCheque) {
+    if (!confirm(`¿Borrar el cheque #${nroCheque} del registro?`)) return;
+    try {
+        const resp = await fetch(`/api/cheques/${chequeId}`, { method: "DELETE" });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || "Error borrando cheque");
+        await actualizarMetricas();
+        cargarBandeja();
+        cargarInvestigacion();
+    } catch (err) {
+        alert(err.message);
+    }
 }
 
 async function actualizarMetricas() {
