@@ -287,6 +287,24 @@
                             </div>
                         </div>
 
+                        <!-- SUCURSAL Y CUENTA / CMC7 (OPCIONAL — EVITA FALSOS DENUNCIADOS HOMÓNIMOS) -->
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">
+                                    Sucursal <span class="text-slate-500 font-normal">(opc.)</span>
+                                </label>
+                                <input type="text" id="input-sucursal" placeholder="Ej: 032"
+                                    class="w-full bg-slate-900/90 border border-slate-700 focus:border-sky-500 rounded-xl px-3.5 py-2 text-sm font-mono-numbers text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">
+                                    N° Cuenta / CMC7 <span class="text-slate-500 font-normal">(opc.)</span>
+                                </label>
+                                <input type="text" id="input-cuenta" placeholder="Evita falsos denunciados"
+                                    class="w-full bg-slate-900/90 border border-slate-700 focus:border-sky-500 rounded-xl px-3.5 py-2 text-sm font-mono-numbers text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500">
+                            </div>
+                        </div>
+
                         <!-- FECHA VTO Y CLIENTE PRESEA -->
                         <div class="grid grid-cols-2 gap-3">
                             <div>
@@ -301,10 +319,19 @@
                                     Cliente Presea
                                 </label>
                                 <input type="text" id="input-cliente-presea" placeholder="Razón Social o Cód."
-                                    list="datalist-clientes"
+                                    list="datalist-clientes" oninput="onClientePreseaInput(this.value)"
                                     class="w-full bg-slate-900/90 border border-slate-700 focus:border-sky-500 rounded-xl px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500">
                                 <datalist id="datalist-clientes"></datalist>
                             </div>
+                        </div>
+
+                        <!-- CUIT CLIENTE / ENDOSANTE (OPCIONAL — DOBLE CONTROL BCRA) -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">
+                                CUIT Cliente / Endosante <span class="text-slate-500 font-normal">(opc. — cheque de terceros)</span>
+                            </label>
+                            <input type="text" id="input-cuit-cliente" placeholder="Si es cheque de terceros, audita también al cliente en el BCRA" maxlength="13"
+                                class="w-full bg-slate-900/90 border border-slate-700 focus:border-sky-500 rounded-xl px-3.5 py-2 text-sm font-mono-numbers text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500">
                         </div>
 
                         <!-- OBSERVACIONES -->
@@ -458,6 +485,9 @@
                                 <div id="rechazados-detalle" class="text-xs text-slate-400 mt-1 leading-tight"></div>
                             </div>
                         </div>
+
+                        <!-- DOBLE CONTROL BCRA: CLIENTE / ENDOSANTE (CHEQUE DE TERCEROS) -->
+                        <div id="endosante-bcra-box" class="hidden rounded-xl p-4 border"></div>
 
                         <!-- LISTA DE MOTIVOS Y HALLAZGOS -->
                         <div class="glass-panel rounded-xl p-4 border border-white/10">
@@ -1212,6 +1242,6 @@
     </div> <!-- /#app-shell -->
 
     <!-- Scripts de la Aplicación -->
-    <script src="/app.js?v=9"></script>
+    <script src="/app.js?v=11"></script>
 </body>
 </html>

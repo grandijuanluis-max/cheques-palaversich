@@ -5,6 +5,7 @@ Backend FastAPI para Control de Cheques Pre-Recibo Presea (BCRA en Tiempo Real).
 import asyncio
 import csv
 import io
+import json
 import logging
 import os
 from typing import Any, Dict, List, Optional
@@ -170,9 +171,13 @@ class ChequeAuditRequest(BaseModel):
     codigo_entidad: int = Field(..., description="Código de banco oficial del BCRA (ej: 11 para Nación)")
     nombre_banco: Optional[str] = Field(None, description="Nombre de la entidad bancaria")
     numero_cheque: str = Field(..., description="Número del cheque físico o ECHEQ")
+    sucursal: Optional[str] = Field("", description="Sucursal del banco (para cruzar denuncias BCRA)")
+    numero_cuenta: Optional[str] = Field("", description="N° de cuenta corriente del cheque (para cruzar denuncias BCRA)")
+    cmc7: Optional[str] = Field("", description="Código CMC7 de 29 dígitos (opcional)")
     monto: float = Field(0.0, description="Monto en pesos del cheque")
     fecha_vto: Optional[str] = Field("", description="Fecha de pago / vencimiento (YYYY-MM-DD)")
     cliente_presea: Optional[str] = Field("", description="Razón Social o Código de Cliente en Presea ERP")
+    cuit_endosante: Optional[str] = Field("", description="CUIT del cliente endosante/asociado (opcional, cheque de terceros)")
     usuario_auditor: Optional[str] = Field("Operador Tesorería", description="Usuario que realiza el control")
     observaciones: Optional[str] = Field("", description="Notas u observaciones internas")
 
@@ -194,6 +199,9 @@ class ItemLote(BaseModel):
     codigo_entidad: int
     nombre_banco: Optional[str] = ""
     numero_cheque: str
+    sucursal: Optional[str] = ""
+    numero_cuenta: Optional[str] = ""
+    cmc7: Optional[str] = ""
     monto: float = 0.0
     fecha_vto: Optional[str] = ""
     cliente_presea: Optional[str] = ""
@@ -201,6 +209,23 @@ class ItemLote(BaseModel):
     nombre_endosante: Optional[str] = ""
     razon_social_librador: Optional[str] = ""
     raw_row: Optional[List[str]] = None
+
+
+def _resolver_sucursal_cuenta(
+    sucursal: Optional[str],
+    numero_cuenta: Optional[str],
+    cmc7: Optional[str],
+):
+    suc = (sucursal or "").strip()
+    cta = (numero_cuenta or "").strip()
+    if cmc7 and (not suc or not cta):
+        parsed = parsear_cmc7(cmc7)
+        if parsed and parsed.get("valido"):
+            if not suc:
+                suc = str(parsed.get("sucursal") or "")
+            if not cta:
+                cta = str(parsed.get("cuenta") or "")
+    return suc, cta
 
 
 class AuditoriaMasivaRequest(BaseModel):
@@ -472,13 +497,45 @@ async def auditar_cheque(req: ChequeAuditRequest, request: Request):
     except Exception:
         raise HTTPException(status_code=400, detail="El número de cheque debe contener dígitos válidos.")
 
-    # Consultas paralelas al BCRA
-    task_denuncia = bcra.consultar_cheque_denunciado(req.codigo_entidad, nro_ch_int)
+    suc_res, cta_res = _resolver_sucursal_cuenta(req.sucursal, req.numero_cuenta, req.cmc7)
+
+    # Resolver CUIT del cliente / endosante (explícito o buscado en catálogo clientes_presea)
+    clean_end = ""
+    cuit_end_raw = (req.cuit_endosante or "").strip()
+    if not cuit_end_raw and req.cliente_presea:
+        try:
+            cands = buscar_clientes(req.cliente_presea.strip(), limit=5)
+            nom_norm = req.cliente_presea.strip().upper()
+            for c in cands:
+                if (c.get("nombre") or "").strip().upper() == nom_norm and c.get("cuit"):
+                    cuit_end_raw = str(c["cuit"])
+                    break
+            if not cuit_end_raw and len(cands) == 1 and cands[0].get("cuit"):
+                cuit_end_raw = str(cands[0]["cuit"])
+        except Exception:
+            pass
+
+    if cuit_end_raw:
+        ok_end, res_end = validar_cuit(cuit_end_raw)
+        if ok_end and res_end != clean_cuit:
+            clean_end = res_end
+
+    # Consultas paralelas al BCRA (Denuncia + Librador + Cliente/Endosante si aplica)
+    task_denuncia = bcra.consultar_cheque_denunciado(
+        req.codigo_entidad, nro_ch_int, sucursal=suc_res, numero_cuenta=cta_res
+    )
     task_perfil = bcra.consultar_perfil_cuit_completo(clean_cuit)
 
-    denuncia_data, perfil_cuit = await asyncio.gather(task_denuncia, task_perfil)
+    if clean_end:
+        task_endosante = bcra.consultar_perfil_cuit_completo(clean_end)
+        denuncia_data, perfil_cuit, perfil_endosante = await asyncio.gather(
+            task_denuncia, task_perfil, task_endosante
+        )
+    else:
+        denuncia_data, perfil_cuit = await asyncio.gather(task_denuncia, task_perfil)
+        perfil_endosante = None
 
-    # Evaluación de reglas de negocio Presea
+    # Evaluación de reglas de negocio Presea (Librador + Denuncia)
     dictamen = RulesEngine.evaluar_cheque(
         cuit=clean_cuit,
         codigo_entidad=req.codigo_entidad,
@@ -487,6 +544,56 @@ async def auditar_cheque(req: ChequeAuditRequest, request: Request):
         denuncia_data=denuncia_data,
         perfil_cuit=perfil_cuit
     )
+
+    # Doble control BCRA sobre el Cliente / Endosante (cheque de terceros)
+    endosante_resumen = None
+    if perfil_endosante:
+        e_deud = perfil_endosante.get("deudores", {})
+        e_rech = perfil_endosante.get("rechazados", {})
+        e_sit = int(e_deud.get("max_situacion", 1) or 1)
+        e_juicios = int(e_deud.get("cant_embargos_juicios", 0) or 0) + int(e_rech.get("cant_rechazos_con_juicio", 0) or 0)
+        e_rech_tot = int(e_rech.get("total_rechazados", 0) or 0)
+        e_impagos = int(e_rech.get("total_impagos", 0) or 0)
+        e_monto_imp = float(e_rech.get("monto_total_impago", 0.0) or 0.0)
+        e_denom = (
+            perfil_endosante.get("denominacion")
+            if perfil_endosante.get("denominacion") and perfil_endosante.get("denominacion") != "Razón Social No Especificada"
+            else (req.cliente_presea or clean_end)
+        )
+        e_alerta = (e_sit >= 3) or (e_juicios > 0) or (e_impagos > 0)
+        endosante_resumen = {
+            "cuit": clean_end,
+            "denominacion": e_denom,
+            "max_situacion": e_sit,
+            "total_embargos_juicios": e_juicios,
+            "total_rechazados": e_rech_tot,
+            "total_impagos": e_impagos,
+            "monto_impagos": e_monto_imp,
+            "alerta": e_alerta,
+        }
+        if e_alerta:
+            dictamen["motivos_observacion"].append(
+                f"⚠️ CLIENTE / ENDOSANTE EN ALERTA ({e_denom} — CUIT {clean_end}): "
+                f"Sit. {e_sit}, {e_juicios} juicio(s)/embargo(s) y {e_rech_tot} cheques rechazados ({e_impagos} impagos)."
+            )
+            if dictamen["resultado"] == "APROBADO":
+                dictamen["resultado"] = "OBSERVADO"
+                dictamen["nivel_riesgo"] = "MEDIO"
+                dictamen["color"] = "amarillo"
+                dictamen["recomendacion"] = (
+                    "PRECAUCIÓN / AUTORIZACIÓN: El librador está conforme, pero el Cliente / Endosante presenta alertas en el BCRA. "
+                    "Requiere aprobación de Tesorería antes de emitir recibo en Presea ERP."
+                )
+                dictamen["frase_diagnostico_directa"] = (
+                    f"⚠️ ATENCIÓN CLIENTE/ENDOSANTE: El librador ({perfil_cuit.get('denominacion')}) está OK, "
+                    f"pero el cliente {e_denom} (CUIT {clean_end}) registra Sit. {e_sit}, "
+                    f"{e_juicios} embargos/juicios y {e_rech_tot} cheques rechazados ({e_impagos} impagos). "
+                    f"REVISAR CON TESORERÍA antes de emitir recibo en Presea."
+                )
+        else:
+            dictamen["puntos_favorables"].append(
+                f"✅ Cliente / Endosante verificado en BCRA ({e_denom} — CUIT {clean_end}): Situación {e_sit}, 0 juicios, 0 impagos."
+            )
 
     # Resolver nombre del banco si no vino
     nombre_banco = req.nombre_banco
@@ -511,6 +618,7 @@ async def auditar_cheque(req: ChequeAuditRequest, request: Request):
         "monto": req.monto,
         "fecha_vto": req.fecha_vto,
         "cliente_presea": req.cliente_presea,
+        "cuit_endosante": clean_end or req.cuit_endosante or "",
         "resultado": dictamen["resultado"],
         "nivel_riesgo": dictamen["nivel_riesgo"],
         "esta_denunciado": dictamen["esta_denunciado"],
@@ -524,6 +632,7 @@ async def auditar_cheque(req: ChequeAuditRequest, request: Request):
             "dictamen": dictamen,
             "denuncia_data": denuncia_data,
             "perfil_cuit": perfil_cuit,
+            "endosante_bcra": endosante_resumen,
         },
         "usuario_auditor": req.usuario_auditor,
         "observaciones": req.observaciones
@@ -543,9 +652,11 @@ async def auditar_cheque(req: ChequeAuditRequest, request: Request):
         "monto": req.monto,
         "fecha_vto": req.fecha_vto,
         "cliente_presea": req.cliente_presea,
+        "cuit_endosante": clean_end or "",
         "dictamen": dictamen,
         "denuncia": denuncia_data,
-        "perfil_cuit": perfil_cuit
+        "perfil_cuit": perfil_cuit,
+        "endosante_bcra": endosante_resumen,
     }
 
 
@@ -593,7 +704,10 @@ async def auditar_masivo(req: AuditoriaMasivaRequest, request: Request):
 
         nombre_banco = ch.nombre_banco or bancos_map.get(ch.codigo_entidad, f"Banco {ch.codigo_entidad}")
 
-        task_denuncia = bcra.consultar_cheque_denunciado(ch.codigo_entidad, nro_ch_int)
+        suc_res, cta_res = _resolver_sucursal_cuenta(ch.sucursal, ch.numero_cuenta, ch.cmc7)
+        task_denuncia = bcra.consultar_cheque_denunciado(
+            ch.codigo_entidad, nro_ch_int, sucursal=suc_res, numero_cuenta=cta_res
+        )
         task_perfil = bcra.consultar_perfil_cuit_completo(clean_cuit)
 
         # Doble control si es un cheque de terceros endosado por un cliente distinto al librador
@@ -948,6 +1062,36 @@ async def ver_certificado(uuid_code: str):
 
     color_banner = "#10b981" if ch["resultado"] == "APROBADO" else ("#f59e0b" if ch["resultado"] == "OBSERVADO" else "#ef4444")
 
+    det_dict = ch.get("detalle_json") or {}
+    if isinstance(det_dict, str):
+        try:
+            det_dict = json.loads(det_dict)
+        except Exception:
+            det_dict = {}
+    den_info = det_dict.get("denuncia_data") or {}
+    est_den = den_info.get("estado_denuncia") or ("CONFIRMADA" if ch.get("esta_denunciado") else "SIN_DENUNCIAS")
+    det_den_txt = den_info.get("detalles_texto") or ""
+    if est_den == "CONFIRMADA" or ch.get("esta_denunciado"):
+        linea_denuncia = f"⛔ DENUNCIADO POR EXTRAVÍO/ROBO ({det_den_txt})" if det_den_txt else "⛔ DENUNCIADO POR EXTRAVÍO/ROBO"
+    elif est_den == "VERIFICAR_SUCURSAL":
+        linea_denuncia = f"⚠️ VERIFICAR SUCURSAL/CUENTA — El N° {ch['numero_cheque']} figura denunciado en este banco SOLO en: {det_den_txt}. Si este cheque es de otra sucursal/cuenta, NO está denunciado."
+    elif est_den == "OTRA_CUENTA":
+        linea_denuncia = f"✅ Sin denuncias para esta sucursal/cuenta (en BCRA el N° {ch['numero_cheque']} solo está denunciado en otras cuentas: {det_den_txt})."
+    else:
+        linea_denuncia = "✅ Sin denuncia de robo ni extravío."
+
+    end_info = det_dict.get("endosante_bcra") or None
+    linea_endosante_html = ""
+    cuit_cli_sub = f"CUIT: {end_info['cuit']} • " if end_info else (f"CUIT: {ch['cuit_endosante']} • " if ch.get("cuit_endosante") else "")
+    if end_info:
+        e_ico = "⚠️" if end_info.get("alerta") else "✅"
+        linea_endosante_html = (
+            f"<li><strong>Cliente / Endosante (BCRA — {end_info.get('denominacion', '')} / CUIT {end_info.get('cuit', '')}):</strong> "
+            f"{e_ico} Situación {end_info.get('max_situacion', 1)} • "
+            f"{end_info.get('total_embargos_juicios', 0)} juicio(s)/embargo(s) • "
+            f"{end_info.get('total_rechazados', 0)} cheques rechazados ({end_info.get('total_impagos', 0)} impagos).</li>"
+        )
+
     html = f"""
     <!DOCTYPE html>
     <html lang="es">
@@ -1002,7 +1146,7 @@ async def ver_certificado(uuid_code: str):
                 <div class="item">
                     <div class="label">Cliente Asociado en Presea</div>
                     <div class="value">{ch['cliente_presea'] or 'Venta / Cobranza General'}</div>
-                    <div style="font-size: 13px; color: #475569; margin-top:2px;">Recibo Presea: {ch['nro_recibo_presea'] or 'Pendiente de emisión'}</div>
+                    <div style="font-size: 13px; color: #475569; margin-top:2px;">{cuit_cli_sub}Recibo Presea: {ch['nro_recibo_presea'] or 'Pendiente de emisión'}</div>
                 </div>
                 <div class="item">
                     <div class="label">Entidad Bancaria</div>
@@ -1019,10 +1163,11 @@ async def ver_certificado(uuid_code: str):
             <div style="background: #f1f5f9; border-left: 4px solid {color_banner}; padding: 15px; border-radius: 0 8px 8px 0; margin-bottom: 25px;">
                 <h4 style="margin:0 0 8px 0; color:#0f172a;">Resumen de Consulta Oficial Banco Central:</h4>
                 <ul style="margin:0; padding-left: 20px; font-size: 14px; line-height: 1.6; color:#334155;">
-                    <li><strong>Denuncia de Cheque:</strong> {'⛔ DENUNCIADO POR EXTRAVÍO/ROBO' if ch['esta_denunciado'] else '✅ Sin denuncia de robo ni extravío.'}</li>
+                    <li><strong>Denuncia de Cheque:</strong> {linea_denuncia}</li>
                     <li><strong>Juicios y Embargos:</strong> {ch.get('total_embargos_juicios') or 0} embargo(s) o cobro(s) judiciales bancarios.</li>
                     <li><strong>Central de Deudores BCRA:</strong> Calificación máxima: Situación {ch['max_situacion']}.</li>
                     <li><strong>Registro de Cheques Rechazados:</strong> {ch.get('total_rechazados') or 0} cheques rechazados en total ({ch['total_impagos']} impagos por ${ch['monto_impagos']:,.2f}).</li>
+                    {linea_endosante_html}
                 </ul>
             </div>
 

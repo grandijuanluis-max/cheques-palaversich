@@ -118,47 +118,209 @@ class BCRAService:
         fallback.sort(key=lambda x: x["denominacion"])
         return fallback
 
-    async def consultar_cheque_denunciado(self, codigo_entidad: int, nro_cheque: int) -> Dict[str, Any]:
+    @staticmethod
+    def _normalizar_int_digits(val: Any) -> Optional[int]:
+        digits = re.sub(r"\D", "", str(val or ""))
+        if not digits:
+            return None
+        try:
+            return int(digits)
+        except ValueError:
+            return None
+
+    @staticmethod
+    def _cuentas_coinciden(cuenta_cheque: Any, cuenta_bcra: Any) -> bool:
+        c_ch = re.sub(r"\D", "", str(cuenta_cheque or "")).lstrip("0")
+        c_bcra = re.sub(r"\D", "", str(cuenta_bcra or "")).lstrip("0")
+        if not c_ch or not c_bcra:
+            return False
+        if c_ch == c_bcra:
+            return True
+        # En CMC7 (11 dígitos), la cuenta suele llevar ceros/prefijos o 1 dígito verificador al final
+        if len(c_bcra) >= 4:
+            if c_ch.endswith(c_bcra) or (len(c_ch) > len(c_bcra) and c_ch[:-1].endswith(c_bcra)):
+                return True
+        if len(c_ch) >= 4:
+            if c_bcra.endswith(c_ch) or (len(c_bcra) > len(c_ch) and c_bcra[:-1].endswith(c_ch)):
+                return True
+        return False
+
+    @staticmethod
+    def _formatear_detalles_denuncia(detalles: List[Dict[str, Any]]) -> str:
+        partes = []
+        for d in detalles[:6]:
+            suc = d.get("sucursal")
+            cta = d.get("numeroCuenta")
+            causal = d.get("causal", "")
+            etiqueta = f"Suc. {suc}" if suc is not None else "Suc. S/D"
+            if cta is not None:
+                etiqueta += f" Cta. {cta}"
+            if causal:
+                etiqueta += f" ({causal})"
+            partes.append(etiqueta)
+        if len(detalles) > 6:
+            partes.append(f"y {len(detalles) - 6} más")
+        return ", ".join(partes)
+
+    async def consultar_cheque_denunciado(
+        self,
+        codigo_entidad: int,
+        nro_cheque: int,
+        sucursal: Optional[Any] = None,
+        numero_cuenta: Optional[Any] = None,
+    ) -> Dict[str, Any]:
         """
         Consulta en tiempo real si un cheque específico se encuentra denunciado en el BCRA.
+        Cruza sucursal y número de cuenta contra `detalles` del BCRA para evitar falsos positivos
+        por números de cheque homónimos de otras sucursales/cuentas del mismo banco.
         """
         url = f"{BCRA_BASE_URL}/cheques/v1.0/denunciados/{codigo_entidad}/{nro_cheque}"
+        suc_cheque = self._normalizar_int_digits(sucursal)
+        cta_cheque = re.sub(r"\D", "", str(numero_cuenta or ""))
+
         try:
             async with httpx.AsyncClient(timeout=self.timeout, headers=HEADERS) as client:
                 resp = await client.get(url)
                 if resp.status_code == 200:
                     data = resp.json()
                     results = data.get("results", {})
-                    denunciado = results.get("denunciado", False)
+                    denunciado_raw = bool(results.get("denunciado", False))
+                    detalles = results.get("detalles") or []
+                    detalles_texto = self._formatear_detalles_denuncia(detalles)
+
+                    if not denunciado_raw:
+                        return {
+                            "exito": True,
+                            "denunciado": False,
+                            "denunciado_bcra_raw": False,
+                            "estado_denuncia": "SIN_DENUNCIAS",
+                            "requiere_verificar_denuncia": False,
+                            "numeroCheque": results.get("numeroCheque", nro_cheque),
+                            "denominacionEntidad": results.get("denominacionEntidad", ""),
+                            "fechaProcesamiento": results.get("fechaProcesamiento", ""),
+                            "detalles": [],
+                            "detalles_coincidentes": [],
+                            "detalles_texto": "",
+                            "sucursal_consultada": suc_cheque,
+                            "cuenta_consultada": cta_cheque,
+                            "mensaje": "Cheque sin denuncias vigentes en BCRA",
+                        }
+
+                    # El BCRA informó que el N° existe en el padrón de denunciados del banco.
+                    # Verificar si corresponde a la misma sucursal / cuenta del cheque consultado.
+                    if not detalles:
+                        # Sin detalle de sucursal/cuenta: por seguridad considerar confirmada
+                        return {
+                            "exito": True,
+                            "denunciado": True,
+                            "denunciado_bcra_raw": True,
+                            "estado_denuncia": "CONFIRMADA",
+                            "requiere_verificar_denuncia": False,
+                            "numeroCheque": results.get("numeroCheque", nro_cheque),
+                            "denominacionEntidad": results.get("denominacionEntidad", ""),
+                            "fechaProcesamiento": results.get("fechaProcesamiento", ""),
+                            "detalles": [],
+                            "detalles_coincidentes": [],
+                            "detalles_texto": "",
+                            "sucursal_consultada": suc_cheque,
+                            "cuenta_consultada": cta_cheque,
+                            "mensaje": "Cheque denunciado por extravío/robo/orden de no pagar",
+                        }
+
+                    tiene_datos_cuenta = (suc_cheque is not None) or bool(cta_cheque)
+                    if tiene_datos_cuenta:
+                        coincidentes = []
+                        for d in detalles:
+                            d_suc = self._normalizar_int_digits(d.get("sucursal"))
+                            d_cta = d.get("numeroCuenta")
+                            suc_ok = (suc_cheque is None) or (d_suc is None) or (suc_cheque == d_suc)
+                            cta_ok = (not cta_cheque) or (d_cta is None) or self._cuentas_coinciden(cta_cheque, d_cta)
+                            if suc_ok and cta_ok:
+                                coincidentes.append(d)
+
+                        if coincidentes:
+                            coinc_txt = self._formatear_detalles_denuncia(coincidentes)
+                            return {
+                                "exito": True,
+                                "denunciado": True,
+                                "denunciado_bcra_raw": True,
+                                "estado_denuncia": "CONFIRMADA",
+                                "requiere_verificar_denuncia": False,
+                                "numeroCheque": results.get("numeroCheque", nro_cheque),
+                                "denominacionEntidad": results.get("denominacionEntidad", ""),
+                                "fechaProcesamiento": results.get("fechaProcesamiento", ""),
+                                "detalles": detalles,
+                                "detalles_coincidentes": coincidentes,
+                                "detalles_texto": coinc_txt,
+                                "sucursal_consultada": suc_cheque,
+                                "cuenta_consultada": cta_cheque,
+                                "mensaje": f"Denuncia CONFIRMADA para esta sucursal/cuenta: {coinc_txt}",
+                            }
+                        else:
+                            return {
+                                "exito": True,
+                                "denunciado": False,
+                                "denunciado_bcra_raw": True,
+                                "estado_denuncia": "OTRA_CUENTA",
+                                "requiere_verificar_denuncia": False,
+                                "numeroCheque": results.get("numeroCheque", nro_cheque),
+                                "denominacionEntidad": results.get("denominacionEntidad", ""),
+                                "fechaProcesamiento": results.get("fechaProcesamiento", ""),
+                                "detalles": detalles,
+                                "detalles_coincidentes": [],
+                                "detalles_texto": detalles_texto,
+                                "sucursal_consultada": suc_cheque,
+                                "cuenta_consultada": cta_cheque,
+                                "mensaje": f"N° {nro_cheque} denunciado SOLO en otras sucursales/cuentas ({detalles_texto}); NO corresponde a este cheque.",
+                            }
+
+                    # No tenemos sucursal ni cuenta (carga manual sin CMC7):
+                    # NO rechazar automáticamente como robado; pedir verificación visual de sucursal/cuenta.
                     return {
                         "exito": True,
-                        "denunciado": bool(denunciado),
+                        "denunciado": False,
+                        "denunciado_bcra_raw": True,
+                        "estado_denuncia": "VERIFICAR_SUCURSAL",
+                        "requiere_verificar_denuncia": True,
                         "numeroCheque": results.get("numeroCheque", nro_cheque),
                         "denominacionEntidad": results.get("denominacionEntidad", ""),
                         "fechaProcesamiento": results.get("fechaProcesamiento", ""),
-                        "detalles": results.get("detalles", []),
-                        "mensaje": "Cheque denunciado por extravío/robo/orden de no pagar" if denunciado else "Cheque sin denuncias vigentes en BCRA"
+                        "detalles": detalles,
+                        "detalles_coincidentes": [],
+                        "detalles_texto": detalles_texto,
+                        "sucursal_consultada": None,
+                        "cuenta_consultada": "",
+                        "mensaje": f"Homónimo en BCRA: N° {nro_cheque} denunciado únicamente en {detalles_texto}. Verificar sucursal y cuenta del cheque.",
                     }
                 elif resp.status_code == 404:
                     return {
                         "exito": True,
                         "denunciado": False,
+                        "denunciado_bcra_raw": False,
+                        "estado_denuncia": "SIN_DENUNCIAS",
+                        "requiere_verificar_denuncia": False,
                         "numeroCheque": nro_cheque,
                         "detalles": [],
-                        "mensaje": "Sin denuncias registradas en BCRA"
+                        "detalles_coincidentes": [],
+                        "detalles_texto": "",
+                        "mensaje": "Sin denuncias registradas en BCRA",
                     }
                 else:
                     return {
                         "exito": False,
                         "denunciado": False,
-                        "error": f"Respuesta BCRA HTTP {resp.status_code}: {resp.text[:200]}"
+                        "estado_denuncia": "ERROR_BCRA",
+                        "requiere_verificar_denuncia": False,
+                        "error": f"Respuesta BCRA HTTP {resp.status_code}: {resp.text[:200]}",
                     }
         except Exception as e:
             logger.error(f"Error consultando cheques denunciados BCRA: {e}")
             return {
                 "exito": False,
                 "denunciado": False,
-                "error": f"Error de conexión con el BCRA: {str(e)}"
+                "estado_denuncia": "ERROR_BCRA",
+                "requiere_verificar_denuncia": False,
+                "error": f"Error de conexión con el BCRA: {str(e)}",
             }
 
     async def consultar_central_deudores(self, cuit: str) -> Dict[str, Any]:
@@ -174,7 +336,8 @@ class BCRAService:
                     results = data.get("results", {})
                     denominacion = results.get("denominacion", "").strip()
                     periodos = results.get("periodos", [])
-                    
+                    if periodos:
+                        periodos = sorted(periodos, key=lambda p: str(p.get("periodo", "")), reverse=True)
                     ultimo_periodo = periodos[0] if periodos else {}
                     periodo_nombre = ultimo_periodo.get("periodo", "S/D")
                     entidades = ultimo_periodo.get("entidades", [])
@@ -467,5 +630,6 @@ class BCRAService:
             "consultado_el": time.strftime("%Y-%m-%d %H:%M:%S")
         }
 
-        _CACHE_CUIT[cuit_clean] = (ahora, consolidado)
+        if consolidado["exito"]:
+            _CACHE_CUIT[cuit_clean] = (ahora, consolidado)
         return consolidado

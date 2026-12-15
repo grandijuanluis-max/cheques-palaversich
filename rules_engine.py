@@ -27,12 +27,34 @@ class RulesEngine:
 
         denominacion = perfil_cuit.get("denominacion") or "Librador no identificado"
 
-        # 1. EVALUAR DENUNCIA DEL CHEQUE ESPECÍFICO
-        esta_denunciado = denuncia_data.get("denunciado", False)
-        if esta_denunciado:
-            detalles_denuncia = denuncia_data.get("detalles", [])
-            causales_txt = ", ".join([d.get("causal", "") for d in detalles_denuncia]) if detalles_denuncia else "Robo / Extravío / Orden de no pagar"
-            motivos_rechazo.append(f"⛔ CHEQUE DENUNCIADO: Figura con denuncia policial/bancaria vigente ({causales_txt}).")
+        # 1. EVALUAR DENUNCIA DEL CHEQUE ESPECÍFICO (cruzado por sucursal y cuenta)
+        esta_denunciado = bool(denuncia_data.get("denunciado", False))
+        estado_denuncia = denuncia_data.get("estado_denuncia") or (
+            "CONFIRMADA" if esta_denunciado else "SIN_DENUNCIAS"
+        )
+        detalles_texto = denuncia_data.get("detalles_texto", "")
+
+        if estado_denuncia == "CONFIRMADA" or esta_denunciado:
+            esta_denunciado = True
+            detalles_denuncia = denuncia_data.get("detalles_coincidentes") or denuncia_data.get("detalles", [])
+            if detalles_texto:
+                causales_txt = detalles_texto
+            elif detalles_denuncia:
+                causales_txt = ", ".join([d.get("causal", "") for d in detalles_denuncia if d.get("causal")])
+            else:
+                causales_txt = "Robo / Extravío / Orden de no pagar"
+            motivos_rechazo.append(
+                f"⛔ CHEQUE DENUNCIADO CONFIRMADO: Coincide con denuncia policial/bancaria vigente en BCRA ({causales_txt})."
+            )
+        elif estado_denuncia == "VERIFICAR_SUCURSAL":
+            motivos_observacion.append(
+                f"⚠️ VERIFICAR SUCURSAL/CUENTA: El N° {numero_cheque} figura denunciado en este banco SOLO para: {detalles_texto}. "
+                f"Si el cheque es de OTRA sucursal o cuenta (o ECHEQ de otra cuenta), NO está denunciado. Ingresá Sucursal/Cuenta o CMC7 para confirmar."
+            )
+        elif estado_denuncia == "OTRA_CUENTA":
+            puntos_favorables.append(
+                f"✅ Sin denuncias para esta sucursal/cuenta (el N° {numero_cheque} solo figura denunciado en otras cuentas del banco: {detalles_texto})."
+            )
         else:
             puntos_favorables.append("✅ Cheque sin denuncias por robo, extravío o adulteración en el BCRA.")
 
@@ -139,6 +161,8 @@ class RulesEngine:
             numero_cheque=numero_cheque,
             resultado=resultado,
             esta_denunciado=esta_denunciado,
+            estado_denuncia=estado_denuncia,
+            denuncia_detalles_texto=detalles_texto,
             total_embargos_juicios=total_embargos_juicios,
             total_rechazados=total_rechazados,
             total_impagos=total_impagos,
@@ -159,6 +183,8 @@ class RulesEngine:
             "recomendacion": recomendacion,
             "frase_diagnostico_directa": frase_directa,
             "esta_denunciado": esta_denunciado,
+            "estado_denuncia": estado_denuncia,
+            "denuncia_detalles_texto": detalles_texto,
             "max_situacion": max_situacion,
             "total_embargos_juicios": total_embargos_juicios,
             "total_rechazados": total_rechazados,
@@ -178,6 +204,8 @@ class RulesEngine:
         numero_cheque: int,
         resultado: str,
         esta_denunciado: bool,
+        estado_denuncia: str,
+        denuncia_detalles_texto: str,
         total_embargos_juicios: int,
         total_rechazados: int,
         total_impagos: int,
@@ -194,7 +222,12 @@ class RulesEngine:
         partes.append(f"Este cheque #{numero_cheque} de {denominacion.upper()}:")
 
         if esta_denunciado:
-            partes.append("FIGURA DENUNCIADO POR ROBO O EXTRAVÍO EN EL BANCO CENTRAL.")
+            extra_den = f" ({denuncia_detalles_texto})" if denuncia_detalles_texto else ""
+            partes.append(f"FIGURA DENUNCIADO POR ROBO O EXTRAVÍO EN EL BANCO CENTRAL{extra_den}")
+        elif estado_denuncia == "VERIFICAR_SUCURSAL":
+            partes.append(
+                f"su situación crediticia está bien, pero el N° {numero_cheque} tiene denuncias en otras sucursales/cuentas de este banco ({denuncia_detalles_texto}) — verificar sucursal/cuenta del cheque"
+            )
 
         # Embargos / Juicios
         if total_embargos_juicios > 0:

@@ -673,6 +673,8 @@ def parsear_archivo_bancario(
                 "id_echeq": id_echeq,
                 "cant_endosos": cant_endosos,
                 "cmc7": cmc7_parsed["cmc7"] if cmc7_parsed else cmc7_val,
+                "sucursal": cmc7_parsed["sucursal"] if cmc7_parsed else "",
+                "numero_cuenta": cmc7_parsed["cuenta"] if cmc7_parsed else "",
                 "raw_row": [_celda_a_str(c) for c in fila],
             })
 

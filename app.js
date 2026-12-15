@@ -564,13 +564,16 @@ async function cargarBancos() {
     }
 }
 
+let CLIENTES_CATALOGO = [];
+
 async function cargarClientesPresea() {
     try {
         const resp = await fetch("/api/clientes?q=a");
         const data = await resp.json();
+        CLIENTES_CATALOGO = data.clientes || [];
         const datalist = document.getElementById("datalist-clientes");
         datalist.innerHTML = "";
-        (data.clientes || []).forEach(c => {
+        CLIENTES_CATALOGO.forEach(c => {
             const opt = document.createElement("option");
             opt.value = c.nombre;
             opt.textContent = `CUIT: ${c.cuit || 'S/D'} — Cód: ${c.codigo}`;
@@ -578,6 +581,17 @@ async function cargarClientesPresea() {
         });
     } catch (err) {
         console.warn("Aviso cargando clientes:", err);
+    }
+}
+
+function onClientePreseaInput(valor) {
+    const inp = document.getElementById("input-cuit-cliente");
+    if (!inp) return;
+    const norm = (valor || "").trim().toUpperCase();
+    if (!norm) return;
+    const match = CLIENTES_CATALOGO.find(c => (c.nombre || "").trim().toUpperCase() === norm && c.cuit);
+    if (match) {
+        inp.value = String(match.cuit).replace(/\D/g, "");
     }
 }
 
@@ -635,9 +649,15 @@ async function ejecutarAuditoriaExpress(event) {
     const cuit = document.getElementById("input-cuit").value.replace(/\D/g, "");
     const codigoBanco = parseInt(document.getElementById("select-banco").value);
     const nroCheque = document.getElementById("input-numero-cheque").value.trim();
+    const sucursal = (document.getElementById("input-sucursal")?.value || "").trim();
+    const cuentaRaw = (document.getElementById("input-cuenta")?.value || "").trim();
+    const cuentaDigits = cuentaRaw.replace(/\D/g, "");
+    const cmc7Val = cuentaDigits.length >= 28 ? cuentaDigits : "";
+    const numeroCuenta = cuentaDigits.length >= 28 ? "" : cuentaRaw;
     const monto = parseFloat(document.getElementById("input-monto").value) || 0;
     const fechaVto = document.getElementById("input-fecha-vto").value;
     const clientePresea = document.getElementById("input-cliente-presea").value.trim();
+    const cuitCliente = (document.getElementById("input-cuit-cliente")?.value || "").replace(/\D/g, "");
     const observaciones = document.getElementById("input-observaciones").value.trim();
 
     if (!validarCuitModulo11(cuit)) {
@@ -663,9 +683,13 @@ async function ejecutarAuditoriaExpress(event) {
                 cuit: cuit,
                 codigo_entidad: codigoBanco,
                 numero_cheque: nroCheque,
+                sucursal: sucursal,
+                numero_cuenta: numeroCuenta,
+                cmc7: cmc7Val,
                 monto: monto,
                 fecha_vto: fechaVto,
                 cliente_presea: clientePresea,
+                cuit_endosante: cuitCliente,
                 observaciones: observaciones,
                 usuario_auditor: "Operador Tesorería"
             })
@@ -844,10 +868,22 @@ function mostrarResultadoAuditoria(data) {
     // 4. Indicador Denuncias
     const denStatus = document.getElementById("denuncia-status");
     const denDet = document.getElementById("denuncia-detalle");
-    if (data.denuncia.denunciado) {
+    const estDen = data.denuncia?.estado_denuncia || (data.denuncia?.denunciado ? "CONFIRMADA" : "SIN_DENUNCIAS");
+    const detTxt = data.denuncia?.detalles_texto || "";
+    if (estDen === "CONFIRMADA" || data.denuncia?.denunciado) {
         denStatus.textContent = "⛔ DENUNCIADO";
         denStatus.className = "text-base font-bold mt-2 text-rose-400";
-        denDet.textContent = "Registra denuncia por robo/extravío/orden de no pagar.";
+        denDet.textContent = detTxt
+            ? `Denuncia confirmada en BCRA: ${detTxt}.`
+            : "Registra denuncia por robo/extravío/orden de no pagar.";
+    } else if (estDen === "VERIFICAR_SUCURSAL") {
+        denStatus.textContent = "⚠️ Verificar Suc./Cta.";
+        denStatus.className = "text-base font-bold mt-2 text-amber-400";
+        denDet.textContent = `Homónimo en BCRA solo en: ${detTxt}. Si es de otra sucursal/cuenta, NO está denunciado (cargá Sucursal/Cuenta para confirmar).`;
+    } else if (estDen === "OTRA_CUENTA") {
+        denStatus.textContent = "✓ Sin Denuncias";
+        denStatus.className = "text-base font-bold mt-2 text-emerald-400";
+        denDet.textContent = `No corresponde a esta sucursal/cuenta (en BCRA el N° solo figura denunciado en: ${detTxt}).`;
     } else {
         denStatus.textContent = "✓ Sin Denuncias";
         denStatus.className = "text-base font-bold mt-2 text-emerald-400";
@@ -873,6 +909,35 @@ function mostrarResultadoAuditoria(data) {
 
     // 6. Indicador Cheques Rechazados
     const rech = data.perfil_cuit.rechazados || {};
+
+    // 7. Doble control BCRA del Cliente / Endosante (si aplica)
+    const endBox = document.getElementById("endosante-bcra-box");
+    if (endBox) {
+        const end = data.endosante_bcra;
+        if (end && end.cuit) {
+            endBox.classList.remove("hidden");
+            const alerta = !!end.alerta;
+            endBox.className = alerta
+                ? "rounded-xl p-4 border border-amber-500/40 bg-amber-950/30"
+                : "rounded-xl p-4 border border-emerald-500/30 bg-emerald-950/20";
+            endBox.innerHTML = `
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="text-xs font-bold uppercase tracking-wider ${alerta ? 'text-amber-300' : 'text-emerald-300'}">
+                        ${alerta ? '⚠️' : '✅'} Control BCRA Cliente / Endosante: ${end.denominacion || end.cuit}
+                    </div>
+                    <span class="text-[11px] font-mono-numbers text-slate-300">CUIT: ${end.cuit}</span>
+                </div>
+                <div class="mt-2 flex flex-wrap gap-4 text-xs text-slate-200 font-mono-numbers">
+                    <span>🏛️ Situación ${end.max_situacion || 1}</span>
+                    <span>⚖️ ${end.total_embargos_juicios || 0} juicios/embargos</span>
+                    <span>🚫 ${end.total_rechazados || 0} cheques rechazados (${end.total_impagos || 0} impagos)</span>
+                </div>
+            `;
+        } else {
+            endBox.classList.add("hidden");
+            endBox.innerHTML = "";
+        }
+    }
     const rechStatus = document.getElementById("rechazados-status");
     const rechDet = document.getElementById("rechazados-detalle");
     const impagos = dictamen.total_impagos;
@@ -1760,11 +1825,26 @@ function renderizarTarjetasBanco(items) {
         }
 
         // Subtextos de los 3 indicadores inferiores (exactos a Auditoría Express)
-        const denColor = item.esta_denunciado ? "text-rose-400" : "text-emerald-400";
-        const denTxt = item.esta_denunciado ? "⛔ DENUNCIADO" : "✓ Sin Denuncias";
-        const denDet = item.esta_denunciado
-            ? "Registra denuncia por robo/extravío/orden de no pagar."
-            : "Documento verificado contra padrón de cheques denunciados BCRA.";
+        const estDenItem = item.dictamen?.estado_denuncia || (item.esta_denunciado ? "CONFIRMADA" : "SIN_DENUNCIAS");
+        const detDenItem = item.dictamen?.denuncia_detalles_texto || "";
+        let denColor, denTxt, denDet;
+        if (estDenItem === "CONFIRMADA" || item.esta_denunciado) {
+            denColor = "text-rose-400";
+            denTxt = "⛔ DENUNCIADO";
+            denDet = detDenItem ? `Confirmado en BCRA: ${detDenItem}.` : "Registra denuncia por robo/extravío/orden de no pagar.";
+        } else if (estDenItem === "VERIFICAR_SUCURSAL") {
+            denColor = "text-amber-400";
+            denTxt = "⚠️ Verificar Suc./Cta.";
+            denDet = `Homónimo en BCRA solo en: ${detDenItem}. Verificar si coincide con la sucursal/cuenta del cheque.`;
+        } else if (estDenItem === "OTRA_CUENTA") {
+            denColor = "text-emerald-400";
+            denTxt = "✓ Sin Denuncias";
+            denDet = `Otras cuentas denunciadas (${detDenItem}); no coincide con este cheque.`;
+        } else {
+            denColor = "text-emerald-400";
+            denTxt = "✓ Sin Denuncias";
+            denDet = "Documento verificado contra padrón de cheques denunciados BCRA.";
+        }
 
         const sitColor = maxSit === 1 ? "text-emerald-400" : (maxSit === 2 ? "text-amber-400" : "text-rose-400");
         const sitDet = maxSit === 1
@@ -1938,6 +2018,9 @@ async function auditarChequesDeBanco() {
             codigo_entidad: ch.codigo_entidad || 11,
             nombre_banco: ch.nombre_banco || "",
             numero_cheque: String(ch.numero_cheque || "0"),
+            sucursal: ch.sucursal || "",
+            numero_cuenta: ch.numero_cuenta || "",
+            cmc7: ch.cmc7 || "",
             monto: Number(ch.monto || 0),
             fecha_vto: ch.fecha_vto || "",
             cliente_presea: ch.nombre_endosante || ch.razon_social || "",
@@ -2377,6 +2460,12 @@ function pasarDatosExtraidosYAuditar(auditarAhora) {
     if (d.numero_cheque) {
         document.getElementById("input-numero-cheque").value = d.numero_cheque;
     }
+    if (d.cmc7 && document.getElementById("input-sucursal")) {
+        document.getElementById("input-sucursal").value = d.cmc7.sucursal || "";
+    }
+    if (d.cmc7 && document.getElementById("input-cuenta")) {
+        document.getElementById("input-cuenta").value = d.cmc7.cuenta || d.cmc7.cmc7 || "";
+    }
     if (d.monto) {
         document.getElementById("input-monto").value = d.monto;
     }
@@ -2424,6 +2513,12 @@ function usarCMC7EnExpress() {
     if (!ULTIMO_CMC7) return;
     document.getElementById("select-banco").value = String(ULTIMO_CMC7.codigo_entidad);
     document.getElementById("input-numero-cheque").value = ULTIMO_CMC7.numero_cheque;
+    if (document.getElementById("input-sucursal")) {
+        document.getElementById("input-sucursal").value = ULTIMO_CMC7.sucursal || "";
+    }
+    if (document.getElementById("input-cuenta")) {
+        document.getElementById("input-cuenta").value = ULTIMO_CMC7.cuenta || "";
+    }
     cambiarTab("express");
     document.getElementById("input-cuit").focus();
 }
