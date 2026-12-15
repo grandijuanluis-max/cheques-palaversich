@@ -931,10 +931,20 @@ async def exportar_csv_aprobados_lote(lote_id: int):
 @app.get("/api/investigacion")
 async def get_cheques_investigacion(
     estado: str = Query("EN_INVESTIGACION", description="EN_INVESTIGACION | APROBADO_MANUAL | RECHAZADO_DEFINITIVO | TODOS"),
-    fecha: Optional[str] = Query(None, description="Fecha del día YYYY-MM-DD"),
+    fecha: Optional[str] = Query(None, description="Fecha del día YYYY-MM-DD o TODAS"),
+    fecha_desde: Optional[str] = Query(None, description="Inicio de rango YYYY-MM-DD"),
+    fecha_hasta: Optional[str] = Query(None, description="Fin de rango YYYY-MM-DD"),
 ):
-    """Lista los cheques frenados (No Aprobados) del día para investigar y resolver manualmente."""
-    return {"cheques": listar_cheques_en_investigacion(estado_filtro=estado, limite=200, fecha=fecha)}
+    """Lista los cheques frenados (No Aprobados) filtrados por fecha o rango."""
+    return {
+        "cheques": listar_cheques_en_investigacion(
+            estado_filtro=estado,
+            limite=300,
+            fecha=fecha,
+            fecha_desde=fecha_desde,
+            fecha_hasta=fecha_hasta,
+        )
+    }
 
 
 @app.post("/api/investigacion/{cheque_id}/resolver")
@@ -959,11 +969,22 @@ async def resolver_cheque_investigacion(cheque_id: int, req: ResolverInvestigaci
 async def get_cheques(
     estado: Optional[str] = Query("TODOS", description="Filtro por resultado o estado presea"),
     busqueda: Optional[str] = Query(None, description="Término de búsqueda"),
-    fecha: Optional[str] = Query(None, description="Fecha del día YYYY-MM-DD"),
-    limite: int = Query(100, description="Cantidad máxima")
+    fecha: Optional[str] = Query(None, description="Fecha del día YYYY-MM-DD o TODAS"),
+    fecha_desde: Optional[str] = Query(None, description="Inicio de rango YYYY-MM-DD"),
+    fecha_hasta: Optional[str] = Query(None, description="Fin de rango YYYY-MM-DD"),
+    limite: int = Query(200, description="Cantidad máxima")
 ):
-    """Lista los cheques auditados del día para la bandeja Presea."""
-    return {"cheques": listar_cheques(filtro_estado=estado, busqueda=busqueda, limite=limite, fecha=fecha)}
+    """Lista los cheques auditados filtrados por fecha o rango para la bandeja Presea."""
+    return {
+        "cheques": listar_cheques(
+            filtro_estado=estado,
+            busqueda=busqueda,
+            limite=limite,
+            fecha=fecha,
+            fecha_desde=fecha_desde,
+            fecha_hasta=fecha_hasta,
+        )
+    }
 
 
 @app.get("/api/cheques/{cheque_id}")
@@ -988,9 +1009,13 @@ async def marcar_recibo(cheque_id: int, req: ReciboPreseaRequest, request: Reque
 
 
 @app.get("/api/metricas")
-async def get_metricas(fecha: Optional[str] = Query(None, description="Fecha del día YYYY-MM-DD (default: hoy AR)")):
-    """Métricas diarias para el panel de control de tesorería (sin acumulado histórico)."""
-    return obtener_metricas_dashboard(fecha=fecha)
+async def get_metricas(
+    fecha: Optional[str] = Query(None, description="Fecha del día YYYY-MM-DD o TODAS (default: hoy AR)"),
+    fecha_desde: Optional[str] = Query(None, description="Inicio de rango YYYY-MM-DD"),
+    fecha_hasta: Optional[str] = Query(None, description="Fin de rango YYYY-MM-DD"),
+):
+    """Métricas diarias o por período elegido para el panel de control de tesorería."""
+    return obtener_metricas_dashboard(fecha=fecha, fecha_desde=fecha_desde, fecha_hasta=fecha_hasta)
 
 
 @app.get("/api/clientes")
@@ -1002,9 +1027,20 @@ async def get_clientes(q: str = Query("", description="Búsqueda de clientes Pre
 
 
 @app.get("/api/exportar-csv")
-async def exportar_csv(estado: Optional[str] = "TODOS", fecha: Optional[str] = None):
-    """Exporta los cheques auditados del día a CSV compatible con Microsoft Excel (UTF-8 con BOM)."""
-    cheques = listar_cheques(filtro_estado=estado, limite=5000, fecha=fecha)
+async def exportar_csv(
+    estado: Optional[str] = "TODOS",
+    fecha: Optional[str] = None,
+    fecha_desde: Optional[str] = None,
+    fecha_hasta: Optional[str] = None,
+):
+    """Exporta los cheques auditados del día o período a CSV compatible con Microsoft Excel (UTF-8 con BOM)."""
+    cheques = listar_cheques(
+        filtro_estado=estado,
+        limite=5000,
+        fecha=fecha,
+        fecha_desde=fecha_desde,
+        fecha_hasta=fecha_hasta,
+    )
 
     output = io.StringIO()
     # Escribir BOM para que Excel en Windows y Mac reconozca acentos automáticamente

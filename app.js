@@ -1153,7 +1153,7 @@ async function cargarBandeja() {
     const params = new URLSearchParams();
     if (estado) params.append("estado", estado);
     if (busqueda) params.append("busqueda", busqueda);
-    params.append("fecha", obtenerFechaDiaActiva());
+    agregarParamsFecha(params);
 
     try {
         const resp = await fetch(`/api/cheques?${params.toString()}`);
@@ -1535,10 +1535,13 @@ async function consultarCuitDirecto() {
 // ==============================================================================
 
 // ==============================================================================
-//  SELECTOR DE FECHA DIARIA (SIN ACUMULADO HISTÓRICO)
+//  SELECTOR DE FECHA DIARIA Y PRESETS (CLIC DERECHO + BANDEJA SINCRONIZADA)
 // ==============================================================================
 
+let FECHA_MODO = "HOY"; // HOY | AYER | SEMANA | ULT7 | MES | MES_ANTERIOR | DIA | TODAS
 let FECHA_DIA_ACTIVO = "";
+let FECHA_DESDE = "";
+let FECHA_HASTA = "";
 
 function obtenerHoyArgentinaISO() {
     const now = new Date();
@@ -1549,6 +1552,24 @@ function obtenerHoyArgentinaISO() {
     return `${y}-${m}-${d}`;
 }
 
+function _sumarDiasISO(isoStr, delta) {
+    const [y, m, d] = isoStr.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + delta));
+    return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+}
+
+function _fmtDMY(isoStr) {
+    if (!isoStr || isoStr.length < 10) return "";
+    const [y, m, d] = isoStr.slice(0, 10).split("-");
+    return `${d}/${m}/${y}`;
+}
+
+function _fmtDM(isoStr) {
+    if (!isoStr || isoStr.length < 10) return "";
+    const [, m, d] = isoStr.slice(0, 10).split("-");
+    return `${d}/${m}`;
+}
+
 function obtenerFechaDiaActiva() {
     if (!FECHA_DIA_ACTIVO) {
         FECHA_DIA_ACTIVO = obtenerHoyArgentinaISO();
@@ -1556,27 +1577,110 @@ function obtenerFechaDiaActiva() {
     return FECHA_DIA_ACTIVO;
 }
 
+function agregarParamsFecha(params) {
+    if (FECHA_MODO === "TODAS") {
+        params.append("fecha", "TODAS");
+    } else if (FECHA_DESDE || FECHA_HASTA) {
+        if (FECHA_DESDE) params.append("fecha_desde", FECHA_DESDE);
+        if (FECHA_HASTA) params.append("fecha_hasta", FECHA_HASTA);
+    } else {
+        params.append("fecha", obtenerFechaDiaActiva());
+    }
+}
+
 function actualizarEtiquetaFechaUI() {
-    const f = obtenerFechaDiaActiva();
     const hoy = obtenerHoyArgentinaISO();
-    const inp = document.getElementById("filtro-fecha-dia");
-    if (inp && inp.value !== f) inp.value = f;
+    const f = obtenerFechaDiaActiva();
+
+    const inpTop = document.getElementById("filtro-fecha-dia");
+    if (inpTop && FECHA_MODO !== "TODAS") inpTop.value = f;
+    const inpBand = document.getElementById("filtro-fecha-bandeja");
+    if (inpBand && FECHA_MODO !== "TODAS") inpBand.value = f;
+
+    const selBand = document.getElementById("filtro-periodo-bandeja");
+    if (selBand && selBand.value !== FECHA_MODO) {
+        selBand.value = FECHA_MODO;
+    }
 
     const lbl = document.getElementById("label-fecha-activa");
     if (lbl) {
-        const [y, m, d] = f.split("-");
-        const fmt = `${d}/${m}/${y}`;
-        lbl.textContent = f === hoy ? `Hoy · ${fmt}` : fmt;
+        if (FECHA_MODO === "TODAS") {
+            lbl.textContent = "Todos los movimientos";
+        } else if (FECHA_MODO === "HOY") {
+            lbl.textContent = `Hoy · ${_fmtDMY(hoy)}`;
+        } else if (FECHA_MODO === "AYER") {
+            lbl.textContent = `Ayer · ${_fmtDMY(f)}`;
+        } else if (FECHA_MODO === "SEMANA") {
+            lbl.textContent = `Esta semana (${_fmtDM(FECHA_DESDE)} a ${_fmtDM(FECHA_HASTA)})`;
+        } else if (FECHA_MODO === "ULT7") {
+            lbl.textContent = `Últimos 7 días (${_fmtDM(FECHA_DESDE)} a ${_fmtDM(FECHA_HASTA)})`;
+        } else if (FECHA_MODO === "MES") {
+            lbl.textContent = `Este mes (${_fmtDM(FECHA_DESDE)} a ${_fmtDM(FECHA_HASTA)})`;
+        } else if (FECHA_MODO === "MES_ANTERIOR") {
+            lbl.textContent = `Mes pasado (${_fmtDM(FECHA_DESDE)} a ${_fmtDM(FECHA_HASTA)})`;
+        } else {
+            lbl.textContent = f === hoy ? `Hoy · ${_fmtDMY(f)}` : _fmtDMY(f);
+        }
     }
 
     const expBtn = document.getElementById("btn-exportar-excel-header");
     if (expBtn) {
-        expBtn.setAttribute("href", `/api/exportar-csv?fecha=${encodeURIComponent(f)}`);
+        const p = new URLSearchParams();
+        agregarParamsFecha(p);
+        expBtn.setAttribute("href", `/api/exportar-csv?${p.toString()}`);
     }
 }
 
+function cerrarMenuFecha() {
+    const menu = document.getElementById("menu-presets-fecha");
+    if (menu) menu.classList.add("hidden");
+}
+
+function abrirMenuFecha(ev) {
+    if (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+    }
+    const menu = document.getElementById("menu-presets-fecha");
+    if (!menu) return;
+
+    const wasHidden = menu.classList.contains("hidden");
+    if (!wasHidden && ev && ev.type === "click") {
+        menu.classList.add("hidden");
+        return;
+    }
+
+    menu.classList.remove("hidden");
+    let x = 24, y = 120;
+    if (ev && ev.type === "contextmenu") {
+        x = ev.clientX;
+        y = ev.clientY;
+    } else if (ev && ev.currentTarget) {
+        const rect = ev.currentTarget.getBoundingClientRect();
+        x = rect.left;
+        y = rect.bottom + 6;
+    }
+    const maxX = Math.max(12, window.innerWidth - 240);
+    const maxY = Math.max(12, window.innerHeight - 290);
+    menu.style.left = `${Math.min(x, maxX)}px`;
+    menu.style.top = `${Math.min(y, maxY)}px`;
+}
+
+document.addEventListener("click", (ev) => {
+    const menu = document.getElementById("menu-presets-fecha");
+    if (menu && !menu.classList.contains("hidden") && !menu.contains(ev.target)) {
+        cerrarMenuFecha();
+    }
+});
+document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") cerrarMenuFecha();
+});
+
 function inicializarFechaDiaUI() {
+    FECHA_MODO = "HOY";
     FECHA_DIA_ACTIVO = obtenerHoyArgentinaISO();
+    FECHA_DESDE = "";
+    FECHA_HASTA = "";
     actualizarEtiquetaFechaUI();
 }
 
@@ -1593,33 +1697,83 @@ async function refrescarVistasPorDia() {
     }
 }
 
+function aplicarPresetFecha(modo) {
+    cerrarMenuFecha();
+    const hoy = obtenerHoyArgentinaISO();
+    const [y, m, d] = hoy.split("-").map(Number);
+
+    FECHA_MODO = modo;
+    FECHA_DESDE = "";
+    FECHA_HASTA = "";
+
+    if (modo === "HOY") {
+        FECHA_DIA_ACTIVO = hoy;
+    } else if (modo === "AYER") {
+        FECHA_DIA_ACTIVO = _sumarDiasISO(hoy, -1);
+    } else if (modo === "SEMANA") {
+        const dtHoy = new Date(Date.UTC(y, m - 1, d));
+        const dow = (dtHoy.getUTCDay() + 6) % 7; // lunes = 0
+        FECHA_DESDE = _sumarDiasISO(hoy, -dow);
+        FECHA_HASTA = hoy;
+        FECHA_DIA_ACTIVO = hoy;
+    } else if (modo === "ULT7") {
+        FECHA_DESDE = _sumarDiasISO(hoy, -6);
+        FECHA_HASTA = hoy;
+        FECHA_DIA_ACTIVO = hoy;
+    } else if (modo === "MES") {
+        FECHA_DESDE = `${y}-${String(m).padStart(2, "0")}-01`;
+        FECHA_HASTA = hoy;
+        FECHA_DIA_ACTIVO = hoy;
+    } else if (modo === "MES_ANTERIOR") {
+        const prevStart = new Date(Date.UTC(y, m - 2, 1));
+        const prevEnd = new Date(Date.UTC(y, m - 1, 0));
+        FECHA_DESDE = `${prevStart.getUTCFullYear()}-${String(prevStart.getUTCMonth() + 1).padStart(2, "0")}-01`;
+        FECHA_HASTA = `${prevEnd.getUTCFullYear()}-${String(prevEnd.getUTCMonth() + 1).padStart(2, "0")}-${String(prevEnd.getUTCDate()).padStart(2, "0")}`;
+        FECHA_DIA_ACTIVO = FECHA_HASTA;
+    } else if (modo === "TODAS") {
+        FECHA_DIA_ACTIVO = hoy;
+    }
+
+    refrescarVistasPorDia();
+}
+
+function onCambioPeriodoBandeja(val) {
+    if (val === "DIA") {
+        const inp = document.getElementById("filtro-fecha-bandeja");
+        cambiarFechaDia((inp && inp.value) || obtenerFechaDiaActiva());
+        return;
+    }
+    aplicarPresetFecha(val);
+}
+
 function cambiarFechaDia(nuevaFecha) {
     if (!nuevaFecha) return;
+    const hoy = obtenerHoyArgentinaISO();
+    const ayer = _sumarDiasISO(hoy, -1);
     FECHA_DIA_ACTIVO = nuevaFecha.slice(0, 10);
+    FECHA_DESDE = "";
+    FECHA_HASTA = "";
+    if (FECHA_DIA_ACTIVO === hoy) FECHA_MODO = "HOY";
+    else if (FECHA_DIA_ACTIVO === ayer) FECHA_MODO = "AYER";
+    else FECHA_MODO = "DIA";
     refrescarVistasPorDia();
 }
 
 function moverFechaDia(deltaDias) {
-    const base = obtenerFechaDiaActiva();
-    const [y, m, d] = base.split("-").map(Number);
-    const dt = new Date(Date.UTC(y, m - 1, d + deltaDias));
-    const yy = dt.getUTCFullYear();
-    const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
-    const dd = String(dt.getUTCDate()).padStart(2, "0");
-    FECHA_DIA_ACTIVO = `${yy}-${mm}-${dd}`;
-    refrescarVistasPorDia();
+    const nueva = _sumarDiasISO(obtenerFechaDiaActiva(), deltaDias);
+    cambiarFechaDia(nueva);
 }
 
 function irAHoyDia() {
-    FECHA_DIA_ACTIVO = obtenerHoyArgentinaISO();
-    refrescarVistasPorDia();
+    aplicarPresetFecha("HOY");
 }
 
 async function actualizarMetricas() {
     try {
-        const fecha = obtenerFechaDiaActiva();
         actualizarEtiquetaFechaUI();
-        const resp = await fetch(`/api/metricas?fecha=${encodeURIComponent(fecha)}`);
+        const params = new URLSearchParams();
+        agregarParamsFecha(params);
+        const resp = await fetch(`/api/metricas?${params.toString()}`);
         const data = await resp.json();
 
         document.getElementById("stat-total").textContent = data.total_cheques || 0;
@@ -2332,8 +2486,10 @@ async function cargarInvestigacion() {
     container.innerHTML = `<div class="p-6 text-center text-slate-400 text-xs">⏳ Cargando cheques en investigación...</div>`;
 
     try {
-        const fecha = obtenerFechaDiaActiva();
-        const resp = await fetch(`/api/investigacion?estado=${encodeURIComponent(estado)}&fecha=${encodeURIComponent(fecha)}`);
+        const params = new URLSearchParams();
+        params.append("estado", estado);
+        agregarParamsFecha(params);
+        const resp = await fetch(`/api/investigacion?${params.toString()}`);
         const data = await resp.json();
         const cheques = data.cheques || [];
 

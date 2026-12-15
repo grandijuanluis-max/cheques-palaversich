@@ -129,24 +129,62 @@
         </div>
     </header>
 
-    <!-- METRICS STRIP (VISTA POR DÍA — SIN ACUMULADO) -->
+    <!-- METRICS STRIP (VISTA POR DÍA / PERÍODO CON MENÚ CLIC DERECHO) -->
     <section class="max-w-7xl w-full mx-auto px-6 pt-5 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2 text-xs text-slate-300">
+            <div class="flex flex-wrap items-center gap-2 text-xs text-slate-300">
                 <i data-lucide="calendar" class="w-4 h-4 text-sky-400"></i>
-                <span class="font-semibold text-white">Vista diaria:</span>
-                <span id="label-fecha-activa" class="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-sky-300 font-mono-numbers font-bold">Hoy</span>
+                <span class="font-semibold text-white">Período:</span>
+                <button type="button" id="btn-periodo-activo"
+                    onclick="abrirMenuFecha(event)" oncontextmenu="abrirMenuFecha(event)"
+                    title="Clic o clic derecho para elegir Hoy, Ayer, Esta semana, Este mes o Todos"
+                    class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 font-mono-numbers font-bold inline-flex items-center gap-1.5 transition cursor-pointer">
+                    <span id="label-fecha-activa">Hoy</span>
+                    <span class="text-[10px] opacity-80">▾</span>
+                </button>
+                <span class="text-[11px] text-slate-500 hidden sm:inline">(clic o clic derecho en la fecha para desplegar opciones)</span>
             </div>
             <div class="flex items-center gap-1.5">
                 <button type="button" onclick="moverFechaDia(-1)" title="Día anterior"
                     class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-white/10 text-slate-300 text-xs font-bold transition">◀</button>
-                <input type="date" id="filtro-fecha-dia" onchange="cambiarFechaDia(this.value)"
+                <input type="date" id="filtro-fecha-dia"
+                    onchange="cambiarFechaDia(this.value)" oncontextmenu="abrirMenuFecha(event)"
+                    title="Clic derecho para ver Hoy, Ayer, Esta semana, Todos los movimientos..."
                     class="bg-slate-900 border border-slate-700 focus:border-sky-500 rounded-lg px-2.5 py-1 text-xs font-mono-numbers text-white focus:outline-none">
                 <button type="button" onclick="moverFechaDia(1)" title="Día siguiente"
                     class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-white/10 text-slate-300 text-xs font-bold transition">▶</button>
-                <button type="button" onclick="irAHoyDia()"
+                <button type="button" onclick="aplicarPresetFecha('HOY')"
                     class="px-3 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 text-xs font-bold transition">Hoy</button>
             </div>
+        </div>
+
+        <!-- MENÚ CONTEXTUAL / DESPLEGABLE DE PERÍODOS (CLIC DERECHO O CLIC) -->
+        <div id="menu-presets-fecha" class="hidden fixed z-50 w-56 rounded-xl bg-slate-900/95 backdrop-blur-xl border border-sky-500/30 shadow-2xl shadow-black/60 p-1.5 text-xs">
+            <div class="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-white/10 mb-1">
+                Filtrar por período
+            </div>
+            <button type="button" onclick="aplicarPresetFecha('HOY')" class="w-full text-left px-2.5 py-2 rounded-lg hover:bg-sky-500/20 text-slate-100 font-semibold flex items-center justify-between transition">
+                <span>📅 Hoy</span><span class="text-[10px] text-sky-400">Por defecto</span>
+            </button>
+            <button type="button" onclick="aplicarPresetFecha('AYER')" class="w-full text-left px-2.5 py-2 rounded-lg hover:bg-sky-500/20 text-slate-200 flex items-center justify-between transition">
+                <span>⏮️ Ayer</span>
+            </button>
+            <button type="button" onclick="aplicarPresetFecha('SEMANA')" class="w-full text-left px-2.5 py-2 rounded-lg hover:bg-sky-500/20 text-slate-200 flex items-center justify-between transition">
+                <span>📆 Esta semana</span>
+            </button>
+            <button type="button" onclick="aplicarPresetFecha('ULT7')" class="w-full text-left px-2.5 py-2 rounded-lg hover:bg-sky-500/20 text-slate-200 flex items-center justify-between transition">
+                <span>🗓️ Últimos 7 días</span>
+            </button>
+            <button type="button" onclick="aplicarPresetFecha('MES')" class="w-full text-left px-2.5 py-2 rounded-lg hover:bg-sky-500/20 text-slate-200 flex items-center justify-between transition">
+                <span>🗓️ Este mes</span>
+            </button>
+            <button type="button" onclick="aplicarPresetFecha('MES_ANTERIOR')" class="w-full text-left px-2.5 py-2 rounded-lg hover:bg-sky-500/20 text-slate-200 flex items-center justify-between transition">
+                <span>🗂️ Mes pasado</span>
+            </button>
+            <div class="my-1 border-t border-white/10"></div>
+            <button type="button" onclick="aplicarPresetFecha('TODAS')" class="w-full text-left px-2.5 py-2 rounded-lg hover:bg-amber-500/20 text-amber-300 font-semibold flex items-center justify-between transition">
+                <span>🌐 Todos los movimientos</span>
+            </button>
         </div>
         <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
             <div class="glass-card rounded-xl p-4 border border-white/5">
@@ -639,7 +677,22 @@
                     <div class="flex flex-wrap items-center gap-2">
                         <input type="text" id="filtro-busqueda" placeholder="Buscar por CUIT, N° cheque, cliente..."
                             oninput="filtrarBandeja()"
-                            class="bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 w-64">
+                            class="bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 w-56">
+                        <select id="filtro-periodo-bandeja" onchange="onCambioPeriodoBandeja(this.value)"
+                            class="bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-sky-300 font-semibold focus:outline-none focus:border-sky-500">
+                            <option value="HOY">📅 Hoy</option>
+                            <option value="AYER">⏮️ Ayer</option>
+                            <option value="SEMANA">📆 Esta semana</option>
+                            <option value="ULT7">🗓️ Últimos 7 días</option>
+                            <option value="MES">🗓️ Este mes</option>
+                            <option value="MES_ANTERIOR">🗂️ Mes pasado</option>
+                            <option value="DIA">📌 Día elegido</option>
+                            <option value="TODAS">🌐 Todos los movimientos</option>
+                        </select>
+                        <input type="date" id="filtro-fecha-bandeja"
+                            onchange="cambiarFechaDia(this.value)" oncontextmenu="abrirMenuFecha(event)"
+                            title="Elegí un día o hacé clic derecho para opciones"
+                            class="bg-slate-900/90 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-mono-numbers text-white focus:outline-none focus:border-sky-500">
                         <select id="filtro-estado" onchange="filtrarBandeja()"
                             class="bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-sky-500">
                             <option value="TODOS">Todos los Resultados</option>
@@ -1259,6 +1312,6 @@
     </div> <!-- /#app-shell -->
 
     <!-- Scripts de la Aplicación -->
-    <script src="/app.js?v=13"></script>
+    <script src="/app.js?v=14"></script>
 </body>
 </html>

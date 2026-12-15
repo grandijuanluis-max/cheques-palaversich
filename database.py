@@ -25,6 +25,37 @@ def _hoy_ar() -> str:
     return datetime.now(TZ_AR).strftime("%Y-%m-%d")
 
 
+def _armar_filtro_fecha(
+    col_sql: str,
+    fecha: Optional[str] = None,
+    fecha_desde: Optional[str] = None,
+    fecha_hasta: Optional[str] = None,
+    default_hoy: bool = False,
+) -> tuple:
+    """Devuelve (sql_clause_sin_AND, params) compatible con SQLite y PostgreSQL."""
+    f = (fecha or "").strip()
+    fd = (fecha_desde or "").strip()[:10]
+    fh = (fecha_hasta or "").strip()[:10]
+
+    if f.upper() in ("TODAS", "ALL", "TODOS"):
+        return "", []
+    if fd or fh:
+        clauses = []
+        params: List[Any] = []
+        if fd:
+            clauses.append(f"substr({col_sql}, 1, 10) >= ?")
+            params.append(fd)
+        if fh:
+            clauses.append(f"substr({col_sql}, 1, 10) <= ?")
+            params.append(fh)
+        return " AND ".join(clauses), params
+    if f:
+        return f"substr({col_sql}, 1, 10) = ?", [f[:10]]
+    if default_hoy:
+        return f"substr({col_sql}, 1, 10) = ?", [_hoy_ar()]
+    return "", []
+
+
 def init_db():
     conn = get_connection()
     cursor = conn.cursor()
@@ -209,6 +240,8 @@ def listar_cheques(
     busqueda: Optional[str] = None,
     limite: int = 100,
     fecha: Optional[str] = None,
+    fecha_desde: Optional[str] = None,
+    fecha_hasta: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     conn = get_connection()
     cursor = conn.cursor()
@@ -216,9 +249,10 @@ def listar_cheques(
     query = "SELECT * FROM cheques_auditados WHERE 1=1"
     params: List[Any] = []
 
-    if fecha and fecha.strip() and fecha.strip().upper() != "TODAS":
-        query += " AND substr(fecha_auditoria, 1, 10) = ?"
-        params.append(fecha.strip()[:10])
+    f_sql, f_params = _armar_filtro_fecha("fecha_auditoria", fecha, fecha_desde, fecha_hasta, default_hoy=False)
+    if f_sql:
+        query += f" AND {f_sql}"
+        params.extend(f_params)
 
     if filtro_estado and filtro_estado != "TODOS":
         if filtro_estado in ["APROBADO", "OBSERVADO", "RECHAZADO"]:
@@ -320,46 +354,48 @@ def buscar_clientes(termino: str, limite: int = 15) -> List[Dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
-def obtener_metricas_dashboard(fecha: Optional[str] = None) -> Dict[str, Any]:
+def obtener_metricas_dashboard(
+    fecha: Optional[str] = None,
+    fecha_desde: Optional[str] = None,
+    fecha_hasta: Optional[str] = None,
+) -> Dict[str, Any]:
     conn = get_connection()
     cursor = conn.cursor()
 
-    fecha_filtro = (fecha or "").strip()[:10]
-    if not fecha_filtro:
-        fecha_filtro = _hoy_ar()
+    f_sql, f_params = _armar_filtro_fecha("fecha_auditoria", fecha, fecha_desde, fecha_hasta, default_hoy=True)
+    where_base = f"WHERE {f_sql}" if f_sql else "WHERE 1=1"
+    and_extra = "AND"
+    p = tuple(f_params)
 
-    where_fecha = "substr(fecha_auditoria, 1, 10) = ?"
-    p = (fecha_filtro,)
-
-    cursor.execute(f"SELECT COUNT(*) as total, COALESCE(SUM(monto), 0.0) as monto_total FROM cheques_auditados WHERE {where_fecha}", p)
+    cursor.execute(f"SELECT COUNT(*) as total, COALESCE(SUM(monto), 0.0) as monto_total FROM cheques_auditados {where_base}", p)
     row_total = cursor.fetchone()
     total_cheques = row_total["total"] or 0
     monto_total = float(row_total["monto_total"] or 0.0)
 
-    cursor.execute(f"SELECT COUNT(*) as cant, COALESCE(SUM(monto), 0.0) as monto FROM cheques_auditados WHERE {where_fecha} AND resultado = 'APROBADO'", p)
+    cursor.execute(f"SELECT COUNT(*) as cant, COALESCE(SUM(monto), 0.0) as monto FROM cheques_auditados {where_base} {and_extra} resultado = 'APROBADO'", p)
     row_apr = cursor.fetchone()
     aprobados = row_apr["cant"] or 0
     monto_aprobados = float(row_apr["monto"] or 0.0)
 
-    cursor.execute(f"SELECT COUNT(*) as cant, COALESCE(SUM(monto), 0.0) as monto FROM cheques_auditados WHERE {where_fecha} AND resultado = 'OBSERVADO'", p)
+    cursor.execute(f"SELECT COUNT(*) as cant, COALESCE(SUM(monto), 0.0) as monto FROM cheques_auditados {where_base} {and_extra} resultado = 'OBSERVADO'", p)
     row_obs = cursor.fetchone()
     observados = row_obs["cant"] or 0
     monto_observados = float(row_obs["monto"] or 0.0)
 
-    cursor.execute(f"SELECT COUNT(*) as cant, COALESCE(SUM(monto), 0.0) as monto FROM cheques_auditados WHERE {where_fecha} AND resultado = 'RECHAZADO'", p)
+    cursor.execute(f"SELECT COUNT(*) as cant, COALESCE(SUM(monto), 0.0) as monto FROM cheques_auditados {where_base} {and_extra} resultado = 'RECHAZADO'", p)
     row_rec = cursor.fetchone()
     rechazados = row_rec["cant"] or 0
     monto_rechazados = float(row_rec["monto"] or 0.0)
 
-    cursor.execute(f"SELECT COUNT(*) as cant FROM cheques_auditados WHERE {where_fecha} AND estado_presea = 'RECIBO_GENERADO'", p)
+    cursor.execute(f"SELECT COUNT(*) as cant FROM cheques_auditados {where_base} {and_extra} estado_presea = 'RECIBO_GENERADO'", p)
     row_recibos = cursor.fetchone()
     con_recibo_presea = row_recibos["cant"] or 0
 
-    cursor.execute(f"SELECT COUNT(*) as cant FROM cheques_auditados WHERE {where_fecha} AND estado_presea = 'PENDIENTE' AND resultado = 'APROBADO'", p)
+    cursor.execute(f"SELECT COUNT(*) as cant FROM cheques_auditados {where_base} {and_extra} estado_presea = 'PENDIENTE' AND resultado = 'APROBADO'", p)
     row_pendientes = cursor.fetchone()
     pendientes_recibo = row_pendientes["cant"] or 0
 
-    cursor.execute(f"SELECT COUNT(*) as cant, COALESCE(SUM(monto), 0.0) as monto FROM cheques_auditados WHERE {where_fecha} AND estado_investigacion = 'EN_INVESTIGACION'", p)
+    cursor.execute(f"SELECT COUNT(*) as cant, COALESCE(SUM(monto), 0.0) as monto FROM cheques_auditados {where_base} {and_extra} estado_investigacion = 'EN_INVESTIGACION'", p)
     row_inv = cursor.fetchone()
     en_investigacion = row_inv["cant"] or 0
     monto_en_investigacion = float(row_inv["monto"] or 0.0)
@@ -367,7 +403,9 @@ def obtener_metricas_dashboard(fecha: Optional[str] = None) -> Dict[str, Any]:
     conn.close()
 
     return {
-        "fecha": fecha_filtro,
+        "fecha": fecha or ("" if (fecha_desde or fecha_hasta) else _hoy_ar()),
+        "fecha_desde": fecha_desde or "",
+        "fecha_hasta": fecha_hasta or "",
         "total_cheques": total_cheques,
         "monto_total": monto_total,
         "aprobados": aprobados,
@@ -471,11 +509,12 @@ def listar_cheques_en_investigacion(
     estado_filtro: str = "EN_INVESTIGACION",
     limite: int = 200,
     fecha: Optional[str] = None,
+    fecha_desde: Optional[str] = None,
+    fecha_hasta: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     conn = get_connection()
     cursor = conn.cursor()
-    fecha_clean = (fecha or "").strip()[:10]
-    tiene_fecha = bool(fecha_clean and fecha_clean.upper() != "TODAS")
+    f_sql, f_params = _armar_filtro_fecha("c.fecha_auditoria", fecha, fecha_desde, fecha_hasta, default_hoy=False)
 
     if estado_filtro == "TODOS":
         q = """
@@ -485,9 +524,9 @@ def listar_cheques_en_investigacion(
             WHERE c.estado_investigacion IN ('EN_INVESTIGACION', 'APROBADO_MANUAL', 'RECHAZADO_DEFINITIVO')
         """
         params: List[Any] = []
-        if tiene_fecha:
-            q += " AND substr(c.fecha_auditoria, 1, 10) = ?"
-            params.append(fecha_clean)
+        if f_sql:
+            q += f" AND {f_sql}"
+            params.extend(f_params)
         q += " ORDER BY CASE WHEN c.estado_investigacion = 'EN_INVESTIGACION' THEN 0 ELSE 1 END, c.id DESC LIMIT ?"
         params.append(limite)
         cursor.execute(q, params)
@@ -499,9 +538,9 @@ def listar_cheques_en_investigacion(
             WHERE c.estado_investigacion = ?
         """
         params = [estado_filtro]
-        if tiene_fecha:
-            q += " AND substr(c.fecha_auditoria, 1, 10) = ?"
-            params.append(fecha_clean)
+        if f_sql:
+            q += f" AND {f_sql}"
+            params.extend(f_params)
         q += " ORDER BY c.id DESC LIMIT ?"
         params.append(limite)
         cursor.execute(q, params)
